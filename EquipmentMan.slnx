@@ -4,6 +4,7 @@
     <Project Path="src/EquipmentMan.Windows/EquipmentMan.Windows.csproj" />
     <Project Path="src/EquipmentMan.App/EquipmentMan.App.csproj" />
     <Project Path="src/EquipmentMan.Probe/EquipmentMan.Probe.csproj" />
+    <Project Path="src/EquipmentMan.HidProbe/EquipmentMan.HidProbe.csproj" />
     <Project Path="src/EquipmentMan.TaskbarDemo/EquipmentMan.TaskbarDemo.csproj">
       <Platform Project="x64" />
     </Project>

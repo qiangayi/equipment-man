@@ -151,7 +151,9 @@ internal sealed class DevicePanel : Form
 
         var status = new Label
         {
-            Text = device.IsConnected ? $"已连接 · {device.BatteryText}" : "未连接",
+            Text = device.Transport == Transport.Hid
+                ? (device.BatteryPercent is { } percent ? $"2.4G · {percent}%" : "2.4G · 未读到电量")
+                : device.IsConnected ? $"已连接 · {device.BatteryText}" : "未连接",
             ForeColor = device.IsConnected ? Theme.BatteryColor(device.BatteryPercent) : Theme.TextMuted,
             Font = new Font("Microsoft YaHei UI", 8.5f),
             AutoEllipsis = true,
@@ -170,6 +172,12 @@ internal sealed class DevicePanel : Form
         };
         action.FlatAppearance.BorderColor = Color.FromArgb(70, 70, 70);
         action.FlatAppearance.BorderSize = 1;
+
+        // 2.4G 设备只读电量，没有连接/断开这回事。
+        if (!device.CanControl)
+        {
+            action.Visible = false;
+        }
 
         row.Resize += (_, _) =>
         {

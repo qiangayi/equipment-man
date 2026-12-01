@@ -12,6 +12,8 @@ internal sealed class TrayContext : ApplicationContext
     private const string RunValue = "EquipmentMan";
 
     private readonly BluetoothDeviceService _service;
+    private readonly LogitechBatteryService _logitech = new();
+    private readonly System.Threading.Timer _hidTimer;
     private readonly SettingsStore _store;
     private readonly AppSettings _settings;
     private readonly TaskbarStrip _strip;
@@ -20,6 +22,8 @@ internal sealed class TrayContext : ApplicationContext
 
     private DevicePanel? _panel;
     private IReadOnlyList<DeviceSnapshot> _all = [];
+    private IReadOnlyList<DeviceSnapshot> _bluetooth = [];
+    private IReadOnlyList<DeviceSnapshot> _hid = [];
     private readonly Dictionary<string, int> _notified = new(StringComparer.OrdinalIgnoreCase);
     private bool _pendingSettings;
     private bool _pendingPanel;
@@ -55,6 +59,9 @@ internal sealed class TrayContext : ApplicationContext
 
         _service.DevicesChanged += OnDevicesChanged;
         _service.Start();
+
+        // 2.4G 设备走 HID++，一次查询要遍历接收器的多个槽位，放后台线程每 30 秒跑一次。
+        _hidTimer = new System.Threading.Timer(_ => RefreshHid(), null, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(30));
     }
 
     private ContextMenuStrip BuildMenu()
@@ -69,7 +76,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private void OnDevicesChanged(object? sender, IReadOnlyList<DeviceSnapshot> devices)
     {
-        _all = devices;
+        _bluetooth = devices;
         if (_strip.IsHandleCreated)
         {
             _strip.BeginInvoke(ApplyDevices);
@@ -78,6 +85,8 @@ internal sealed class TrayContext : ApplicationContext
 
     private void ApplyDevices()
     {
+        _all = [.. _bluetooth, .. _hid];
+
         if (_settings.VisibleAddresses.Count == 0)
         {
             SeedDefaultSelection();
@@ -100,6 +109,26 @@ internal sealed class TrayContext : ApplicationContext
     }
 
     private void BeginInvoke(Action action) => _strip.BeginInvoke(action);
+
+    private void RefreshHid()
+    {
+        try
+        {
+            var devices = _logitech.Read();
+            _ui.Post(_ =>
+            {
+                _hid = devices;
+                if (_strip.IsHandleCreated)
+                {
+                    ApplyDevices();
+                }
+            }, null);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"2.4G 设备刷新失败: {ex.Message}");
+        }
+    }
 
     /// <summary>
     /// 电量跌破告警线才提醒一次；回升或充电后重新武装，避免每次轮询都弹。
@@ -224,6 +253,7 @@ internal sealed class TrayContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        _hidTimer.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _panel?.Dispose();
