@@ -25,7 +25,7 @@ internal sealed class RoundedButton : Button
         Cursor = Cursors.Hand;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
-        Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular, GraphicsUnit.Pixel);
+        Font = new Font("Microsoft YaHei UI", 12f, FontStyle.Regular, GraphicsUnit.Pixel);
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -121,7 +121,7 @@ internal sealed class GlyphButton : Control
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
             ControlStyles.SupportsTransparentBackColor, true);
         Cursor = Cursors.Hand;
-        Font = new Font("Segoe MDL2 Assets", 9.5f, FontStyle.Regular, GraphicsUnit.Pixel);
+        Font = new Font("Segoe MDL2 Assets", 11.5f, FontStyle.Regular, GraphicsUnit.Pixel);
         Size = new Size(28, 28);
     }
 

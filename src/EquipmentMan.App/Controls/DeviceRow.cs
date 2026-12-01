@@ -18,7 +18,7 @@ internal sealed class DeviceRow : Control
             ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
             ControlStyles.SupportsTransparentBackColor, true);
-        Height = 54;
+        Height = 60;
         Cursor = Cursors.Default;
     }
 
@@ -74,8 +74,8 @@ internal sealed class DeviceRow : Control
         DrawGlyph(g, glyph, scale);
 
         var textLeft = glyph.Right + (int)(11 * scale);
-        var nameFont = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular, GraphicsUnit.Pixel);
-        var subFont = new Font("Microsoft YaHei UI", 8f, FontStyle.Regular, GraphicsUnit.Pixel);
+        var nameFont = new Font("Microsoft YaHei UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
+        var subFont = new Font("Microsoft YaHei UI", 11f, FontStyle.Regular, GraphicsUnit.Pixel);
 
         var nameRect = new Rectangle(textLeft, (int)(9 * scale), Width - textLeft - (int)(90 * scale), (int)(20 * scale));
         TextRenderer.DrawText(
@@ -121,7 +121,7 @@ internal sealed class DeviceRow : Control
                 g.FillPath(tagBrush, tagPath);
             }
 
-            var tagFont = new Font("Microsoft YaHei UI", 6.5f, FontStyle.Regular, GraphicsUnit.Pixel);
+            var tagFont = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular, GraphicsUnit.Pixel);
             TextRenderer.DrawText(g, "2.4G", tagFont, tagRect, Color.FromArgb(198, 184, 255),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             tagFont.Dispose();
@@ -142,7 +142,7 @@ internal sealed class DeviceRow : Control
         var barHeight = Math.Max(3, (int)(4 * scale));
         var right = Width - (int)(14 * scale);
         var pctText = Device.BatteryText;
-        var pctFont = new Font("Microsoft YaHei UI", 8f, FontStyle.Regular, GraphicsUnit.Pixel);
+        var pctFont = new Font("Microsoft YaHei UI", 11f, FontStyle.Regular, GraphicsUnit.Pixel);
         var pctSize = TextRenderer.MeasureText(g, pctText, pctFont, Size.Empty, TextFormatFlags.NoPadding);
 
         var pctRect = new Rectangle(right - pctSize.Width, (Height - pctSize.Height) / 2, pctSize.Width, pctSize.Height);
@@ -188,7 +188,7 @@ internal sealed class DeviceRow : Control
             g.DrawPath(pen, path);
         }
 
-        var font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular, GraphicsUnit.Pixel);
+        var font = new Font("Microsoft YaHei UI", 11.5f, FontStyle.Regular, GraphicsUnit.Pixel);
         TextRenderer.DrawText(
             g, connected ? "断开" : "连接", font, _actionRect,
             connected ? Theme.TextMuted : Color.FromArgb(198, 236, 255),

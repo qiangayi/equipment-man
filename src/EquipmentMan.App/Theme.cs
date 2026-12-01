@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 
 namespace EquipmentMan.App;
 
@@ -36,6 +37,34 @@ internal static class Theme
         path.CloseFigure();
         return path;
     }
+
+    /// <summary>把容器自带的滚动条换成暗色，避免白条突兀。</summary>
+    public static void UseDarkScrollbars(Control control)
+    {
+        void Apply()
+        {
+            try
+            {
+                SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
+            }
+            catch
+            {
+                // 主题接口失败不影响功能。
+            }
+        }
+
+        if (control.IsHandleCreated)
+        {
+            Apply();
+        }
+        else
+        {
+            control.HandleCreated += (_, _) => Apply();
+        }
+    }
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(nint hWnd, string? subAppName, string? subIdList);
 
     public static void EnableDoubleBuffer(Control control)
     {

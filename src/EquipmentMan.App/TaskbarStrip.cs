@@ -15,11 +15,15 @@ internal sealed class TaskbarStrip : Form
     private const int WsVisible = 0x10000000;
     private const int WsClipSiblings = 0x04000000;
     private const int WsExLayered = 0x00080000;
-    private const uint LwaAlpha = 0x00000002;
+    private const uint LwaColorKey = 0x00000001;
+
+    // 用色键做透明：窗口背景涂成这个颜色，Windows 把它当透明区，任务栏就从缝隙里透出来。
+    // 颜色取接近任务栏的深色，圆角抗锯齿的边缘不会出现明显的彩色描边。
+    private static readonly Color KeyColor = Color.FromArgb(18, 18, 20);
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
 
-    private const int SlotWidth = 104;
+    private const int SlotWidth = 116;
     private const int SlotGap = 6;
     private const int SlotPadding = 6;
     private const int AnchorOffset = 200;
@@ -43,7 +47,7 @@ internal sealed class TaskbarStrip : Form
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Theme.Surface;
+        BackColor = KeyColor;
         DoubleBuffered = true;
         Text = "设备面板";
         ContextMenuStrip = BuildMenu();
@@ -64,7 +68,8 @@ internal sealed class TaskbarStrip : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        SetLayeredWindowAttributes(Handle, 0, 255, LwaAlpha);
+        var key = (uint)(KeyColor.R | KeyColor.G << 8 | KeyColor.B << 16);
+        SetLayeredWindowAttributes(Handle, key, 0, LwaColorKey);
     }
 
     protected override void OnShown(EventArgs e)
@@ -175,7 +180,7 @@ internal sealed class TaskbarStrip : Form
 
         if (_devices.Count == 0)
         {
-            using var font = UiFont(9f * scale);
+            using var font = UiFont(11f * scale);
             using var brush = new SolidBrush(Theme.TextMuted);
             var text = "设备面板";
             var size = g.MeasureString(text, font);
@@ -203,7 +208,7 @@ internal sealed class TaskbarStrip : Form
         using var dot = new SolidBrush(color);
         g.FillEllipse(dot, dotLeft, rect.Top + (rect.Height - dotSize) / 2, dotSize, dotSize);
 
-        using var font = UiFont(8.5f * scale);
+        using var font = UiFont(10.5f * scale);
 
         // 右侧电量
         var percent = device.BatteryText;

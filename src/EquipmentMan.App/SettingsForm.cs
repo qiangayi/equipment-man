@@ -1,19 +1,20 @@
-using System.Drawing.Drawing2D;
 using EquipmentMan.App.Controls;
 using EquipmentMan.Core;
 
 namespace EquipmentMan.App;
 
-/// <summary>设置窗口：设备勾选与排序、改名、告警阈值、槽位上限、自启与提醒。</summary>
+/// <summary>设置窗口：设备勾选与排序、改名、告警阈值、自启与提醒。</summary>
 internal sealed class SettingsForm : Form
 {
-    private readonly CheckedListBox _list = new();
+    private readonly FlowLayoutPanel _rows = new();
+    private readonly List<SettingsRow> _items = [];
     private readonly ToggleSwitch _autoStart = new();
     private readonly ToggleSwitch _notify = new();
     private readonly Slider _warning = new();
     private readonly Slider _critical = new();
     private readonly Label _warningValue = new();
     private readonly Label _criticalValue = new();
+    private SettingsRow? _selected;
 
     private SettingsForm()
     {
@@ -22,49 +23,50 @@ internal sealed class SettingsForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(420, 630);
+        ClientSize = new Size(440, 724);
         BackColor = Theme.Surface;
         ForeColor = Theme.Text;
-        Font = new Font("Microsoft YaHei UI", 9f);
+        Font = new Font("Microsoft YaHei UI", 9.5f);
 
         var hint = new Label
         {
             Text = "勾选要显示的设备，可调顺序、可重命名。",
             ForeColor = Theme.TextMuted,
             AutoSize = false,
-            Bounds = new Rectangle(16, 12, 388, 20),
+            Bounds = new Rectangle(16, 12, 408, 22),
             BackColor = Theme.Surface,
+            Font = new Font("Microsoft YaHei UI", 9.5f),
         };
 
-        var listCard = new Card { Bounds = new Rectangle(16, 40, 388, 252) };
-        _list.Bounds = new Rectangle(8, 8, 372, 236);
-        _list.CheckOnClick = true;
-        _list.BackColor = Theme.Surface2;
-        _list.ForeColor = Theme.Text;
-        _list.BorderStyle = BorderStyle.None;
-        _list.ItemHeight = 30;
-        _list.Font = new Font("Microsoft YaHei UI", 9f);
-        listCard.Controls.Add(_list);
+        var listCard = new Card { Bounds = new Rectangle(16, 42, 408, 320) };
+        _rows.Dock = DockStyle.Fill;
+        _rows.FlowDirection = FlowDirection.TopDown;
+        _rows.WrapContents = false;
+        _rows.AutoScroll = true;
+        _rows.Padding = new Padding(8, 8, 4, 8);
+        _rows.BackColor = Theme.Surface2;
+        listCard.Controls.Add(_rows);
+        Theme.UseDarkScrollbars(_rows);
 
-        var up = MakeButton("上移", 16, 300, 82);
-        var down = MakeButton("下移", 104, 300, 82);
-        var rename = MakeButton("重命名", 192, 300, 82);
+        var up = MakeButton("上移", 16, 376, 90);
+        var down = MakeButton("下移", 112, 376, 90);
+        var rename = MakeButton("重命名", 208, 376, 90);
         up.Click += (_, _) => MoveItem(-1);
         down.Click += (_, _) => MoveItem(1);
         rename.Click += (_, _) => Rename();
 
-        var batteryLabel = MakeSectionLabel("电量提醒", 344);
-        var batteryCard = new Card { Bounds = new Rectangle(16, 366, 388, 102) };
-        BuildSliderRow(batteryCard, "偏低", _warning, _warningValue, 10, Theme.Accent);
+        var batteryLabel = MakeSectionLabel("电量提醒", 420);
+        var batteryCard = new Card { Bounds = new Rectangle(16, 442, 408, 106) };
+        BuildSliderRow(batteryCard, "偏低", _warning, _warningValue, 8, Theme.Accent);
         BuildSliderRow(batteryCard, "告急", _critical, _criticalValue, 56, Theme.Critical);
 
-        var generalLabel = MakeSectionLabel("通用", 484);
-        var generalCard = new Card { Bounds = new Rectangle(16, 506, 388, 72) };
+        var generalLabel = MakeSectionLabel("通用", 564);
+        var generalCard = new Card { Bounds = new Rectangle(16, 586, 408, 76) };
         BuildToggleRow(generalCard, "开机自动启动", _autoStart, 0);
-        BuildToggleRow(generalCard, "低电量时弹提醒", _notify, 36);
+        BuildToggleRow(generalCard, "低电量时弹提醒", _notify, 38);
 
-        var ok = MakeButton("保存", 232, 592, 80);
-        var cancel = MakeButton("取消", 324, 592, 80);
+        var ok = MakeButton("保存", 248, 680, 84);
+        var cancel = MakeButton("取消", 340, 680, 84);
         ok.Kind = ButtonKind.Primary;
         ok.Click += (_, _) => Save();
         cancel.Click += (_, _) => DialogResult = DialogResult.Cancel;
@@ -117,8 +119,11 @@ internal sealed class SettingsForm : Form
         foreach (var device in ordered)
         {
             var selected = settings.VisibleAddresses.Contains(device.Address, StringComparer.OrdinalIgnoreCase);
-            var item = new Item(device) { Name = settings.DisplayName(device.Address, device.Name) };
-            form._list.Items.Add(item, selected);
+            var row = new SettingsRow { Width = 372, Margin = new Padding(0, 0, 0, 4) };
+            row.SetDevice(device, settings.DisplayName(device.Address, device.Name), selected);
+            row.Click += (_, _) => form.Select(row);
+            form._items.Add(row);
+            form._rows.Controls.Add(row);
         }
 
         form._autoStart.Checked = settings.StartWithWindows;
@@ -129,47 +134,55 @@ internal sealed class SettingsForm : Form
         return form;
     }
 
+    private void Select(SettingsRow? row)
+    {
+        _selected = row;
+        foreach (var item in _items)
+        {
+            item.Selected = ReferenceEquals(item, row);
+        }
+    }
+
     private static Label MakeSectionLabel(string text, int y) => new()
     {
         Text = text,
         ForeColor = Theme.TextMuted,
         AutoSize = false,
-        Bounds = new Rectangle(16, y, 388, 16),
+        Bounds = new Rectangle(16, y, 408, 18),
         BackColor = Theme.Surface,
-        Font = new Font("Microsoft YaHei UI", 8f),
+        Font = new Font("Microsoft YaHei UI", 9f),
     };
 
     private static RoundedButton MakeButton(string text, int x, int y, int width) => new()
     {
         Text = text,
-        Bounds = new Rectangle(x, y, width, 30),
+        Bounds = new Rectangle(x, y, width, 32),
     };
 
     private void BuildSliderRow(Card card, string title, Slider slider, Label value, int top, Color accent)
     {
-        var label = new Label
+        card.Controls.Add(new Label
         {
             Text = title,
             ForeColor = Theme.Text,
             AutoSize = true,
-            Location = new Point(12, top),
+            Location = new Point(14, top),
             BackColor = Theme.Surface2,
-            Font = new Font("Microsoft YaHei UI", 9f),
-        };
+            Font = new Font("Microsoft YaHei UI", 9.5f),
+        });
 
         value.ForeColor = Theme.Text;
         value.AutoSize = true;
         value.BackColor = Theme.Surface2;
-        value.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
-        value.Location = new Point(340, top);
+        value.Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
+        value.Location = new Point(352, top);
 
         slider.Minimum = 1;
         slider.Maximum = title == "偏低" ? 60 : 45;
         slider.Accent = accent;
-        slider.Bounds = new Rectangle(12, top + 24, 364, 18);
+        slider.Bounds = new Rectangle(14, top + 26, 380, 18);
         slider.ValueChanged += (_, _) => UpdateSliderLabels();
 
-        card.Controls.Add(label);
         card.Controls.Add(value);
         card.Controls.Add(slider);
     }
@@ -181,12 +194,12 @@ internal sealed class SettingsForm : Form
             Text = title,
             ForeColor = Theme.Text,
             AutoSize = true,
-            Location = new Point(12, top + 12),
+            Location = new Point(14, top + 10),
             BackColor = Theme.Surface2,
-            Font = new Font("Microsoft YaHei UI", 9f),
+            Font = new Font("Microsoft YaHei UI", 9.5f),
         });
 
-        toggle.Location = new Point(336, top + 8);
+        toggle.Location = new Point(352, top + 6);
         card.Controls.Add(toggle);
     }
 
@@ -198,7 +211,7 @@ internal sealed class SettingsForm : Form
 
     private void Rename()
     {
-        if (_list.SelectedItem is not Item item)
+        if (_selected is null)
         {
             return;
         }
@@ -210,7 +223,7 @@ internal sealed class SettingsForm : Form
             MaximizeBox = false,
             MinimizeBox = false,
             StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(320, 118),
+            ClientSize = new Size(340, 130),
             BackColor = Theme.Surface,
             ForeColor = Theme.Text,
             Font = Font,
@@ -218,16 +231,17 @@ internal sealed class SettingsForm : Form
 
         var box = new TextBox
         {
-            Text = item.Name,
-            Bounds = new Rectangle(16, 20, 288, 26),
+            Text = _selected.DisplayName,
+            Bounds = new Rectangle(16, 22, 308, 28),
             BackColor = Theme.Surface2,
             ForeColor = Theme.Text,
             BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Microsoft YaHei UI", 9.5f),
         };
 
-        var ok = new RoundedButton { Text = "确定", Bounds = new Rectangle(140, 68, 76, 30), Kind = ButtonKind.Primary };
+        var ok = new RoundedButton { Text = "确定", Bounds = new Rectangle(156, 76, 80, 32), Kind = ButtonKind.Primary };
         ok.DialogResult = DialogResult.OK;
-        var cancel = new RoundedButton { Text = "取消", Bounds = new Rectangle(228, 68, 76, 30) };
+        var cancel = new RoundedButton { Text = "取消", Bounds = new Rectangle(244, 76, 80, 32) };
         cancel.DialogResult = DialogResult.Cancel;
 
         dialog.Controls.AddRange([box, ok, cancel]);
@@ -240,69 +254,52 @@ internal sealed class SettingsForm : Form
         }
 
         var trimmed = box.Text.Trim();
-        item.Name = trimmed.Length == 0 ? item.Device.Name : trimmed;
-
-        // OwnerDraw 的列表不会自动刷新文字，重建并保住勾选状态。
-        var index = _list.SelectedIndex;
-        var states = new List<(Item Item, bool Checked)>();
-        for (var i = 0; i < _list.Items.Count; i++)
-        {
-            if (_list.Items[i] is Item existing)
-            {
-                states.Add((existing, _list.GetItemChecked(i)));
-            }
-        }
-
-        _list.Items.Clear();
-        foreach (var (existing, isChecked) in states)
-        {
-            var added = _list.Items.Add(existing, isChecked);
-            _list.SetItemChecked(added, isChecked);
-        }
-
-        if (index >= 0 && index < _list.Items.Count)
-        {
-            _list.SelectedIndex = index;
-        }
+        _selected.DisplayName = trimmed.Length == 0 ? _selected.Device.Name : trimmed;
+        _selected.Invalidate();
     }
 
     private void MoveItem(int delta)
     {
-        var index = _list.SelectedIndex;
-        var target = index + delta;
-        if (index < 0 || target < 0 || target >= _list.Items.Count)
+        if (_selected is null)
         {
             return;
         }
 
-        var checkedState = _list.GetItemChecked(index);
-        var item = _list.Items[index];
+        var index = _items.IndexOf(_selected);
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= _items.Count)
+        {
+            return;
+        }
 
-        _list.Items.RemoveAt(index);
-        _list.Items.Insert(target, item);
-        _list.SetItemChecked(target, checkedState);
-        _list.SelectedIndex = target;
+        (_items[index], _items[target]) = (_items[target], _items[index]);
+
+        _rows.SuspendLayout();
+        _rows.Controls.Clear();
+        foreach (var item in _items)
+        {
+            _rows.Controls.Add(item);
+        }
+
+        _rows.ResumeLayout();
+        Select(_selected);
     }
 
     private void Save()
     {
         SelectedAddresses = [];
         DeviceNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < _list.Items.Count; i++)
-        {
-            if (_list.Items[i] is not Item item)
-            {
-                continue;
-            }
 
-            if (_list.GetItemChecked(i))
+        foreach (var item in _items)
+        {
+            if (item.Checked)
             {
                 SelectedAddresses.Add(item.Device.Address);
             }
 
-            if (!string.Equals(item.Name, item.Device.Name, StringComparison.Ordinal))
+            if (!string.Equals(item.DisplayName, item.Device.Name, StringComparison.Ordinal))
             {
-                DeviceNames[item.Device.Address] = item.Name;
+                DeviceNames[item.Device.Address] = item.DisplayName;
             }
         }
 
@@ -315,16 +312,5 @@ internal sealed class SettingsForm : Form
         MaxSlots = SelectedAddresses.Count == 0 ? 4 : Math.Clamp(SelectedAddresses.Count, 1, 4);
 
         DialogResult = DialogResult.OK;
-    }
-
-    private sealed class Item(DeviceSnapshot device)
-    {
-        public DeviceSnapshot Device { get; } = device;
-
-        public string Name { get; set; } = device.Name;
-
-        public string Hint => Device.Transport == Transport.Hid ? "2.4G" : Device.IsConnected ? "已连接" : "未连接";
-
-        public override string ToString() => Hint.Length > 0 ? $"{Name}   ·   {Hint}" : Name;
     }
 }
