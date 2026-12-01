@@ -30,6 +30,7 @@ internal sealed class TaskbarStrip : Form
     private readonly System.Windows.Forms.Timer _guard = new() { Interval = 2000 };
 
     private IReadOnlyList<DeviceSnapshot> _devices = [];
+    private bool _positioned;
     private nint _taskbar;
     private int _createdMessage;
 
@@ -76,7 +77,13 @@ internal sealed class TaskbarStrip : Form
 
     public void SetDevices(IReadOnlyList<DeviceSnapshot> devices)
     {
+        if (_positioned && DeviceList.IsSame(_devices, devices))
+        {
+            return;
+        }
+
         _devices = devices;
+        _positioned = true;
         Reposition();
         Invalidate();
     }

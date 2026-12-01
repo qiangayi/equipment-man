@@ -85,6 +85,13 @@ internal sealed class DevicePanel : Form
 
     public void SetDevices(IReadOnlyList<DeviceSnapshot> devices)
     {
+        // 每 5 秒一次的轮询如果内容没变就不要再重建行，
+        // 否则「正在连接…」这类临时状态和按钮禁用都会被抹掉。
+        if (DeviceList.IsSame(_devices, devices))
+        {
+            return;
+        }
+
         _devices = devices;
         Rebuild();
     }

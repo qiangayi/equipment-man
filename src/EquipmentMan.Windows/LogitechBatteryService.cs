@@ -82,11 +82,10 @@ public sealed class LogitechBatteryService
         }
         catch (HidppErrorException error) when (error.Code == 0x01)
         {
-            // HID++ 1.0 设备：读寄存器。
-            var legacy = ReadLegacy(longHandle, index, group);
-            if (legacy is { } percent)
+            // HID++ 1.0 设备：读寄存器。寄存器只能用短报文集合发。
+            if (shortHandle is not null && ReadLegacy(shortHandle, longHandle, index) is { } legacy)
             {
-                return new DeviceSnapshot($"logitech:{group.Product:X4}:{index}", $"罗技设备 #{index}", DeviceKind.Mouse, true, percent)
+                return new DeviceSnapshot($"logitech:{group.Product:X4}:{index}", $"罗技设备 #{index}", DeviceKind.Mouse, true, legacy)
                 {
                     Transport = Transport.Hid,
                     CanControl = false,
@@ -137,11 +136,11 @@ public sealed class LogitechBatteryService
         return null;
     }
 
-    private static int? ReadLegacy(HidHandle longHandle, byte index, HidGroup group)
+    private static int? ReadLegacy(HidHandle shortHandle, HidHandle longHandle, byte index)
     {
         try
         {
-            var mileage = Register(longHandle, index, 0x0D);
+            var mileage = Register(shortHandle, longHandle, index, 0x0D);
             if (mileage is { Length: >= 1 } && mileage[0] is > 0 and <= 100)
             {
                 return mileage[0];
@@ -154,7 +153,7 @@ public sealed class LogitechBatteryService
 
         try
         {
-            var level = Register(longHandle, index, 0x07);
+            var level = Register(shortHandle, longHandle, index, 0x07);
             if (level is { Length: >= 1 })
             {
                 return level[0] switch
@@ -195,28 +194,31 @@ public sealed class LogitechBatteryService
         }
     }
 
-    private static byte[] Register(HidHandle longHandle, byte index, byte register)
+    private static byte[] Register(HidHandle shortHandle, HidHandle longHandle, byte index, byte register)
     {
         var frame = new byte[] { ShortReport, index, 0x81, register, 0x00, 0x00, 0x00 };
-        var deadline = Environment.TickCount64 + 400;
-        longHandle.Write(frame);
+        shortHandle.Write(frame);
 
+        var deadline = Environment.TickCount64 + 400;
         while (Environment.TickCount64 < deadline)
         {
-            var report = longHandle.Read(200);
-            if (report is null || report.Length < 6 || report[1] != index)
+            foreach (var handle in new[] { shortHandle, longHandle })
             {
-                continue;
-            }
+                var report = handle.Read(150);
+                if (report is null || report.Length < 6 || report[1] != index)
+                {
+                    continue;
+                }
 
-            if (report[2] == 0x81 && report[3] == register)
-            {
-                return report[4..];
-            }
+                if (report[2] == 0x81 && report[3] == register)
+                {
+                    return report[4..];
+                }
 
-            if (report[2] == 0x8F && report[4] == register)
-            {
-                throw new HidppErrorException(report[5]);
+                if (report[2] == 0x8F && report[4] == register)
+                {
+                    throw new HidppErrorException(report[5]);
+                }
             }
         }
 
