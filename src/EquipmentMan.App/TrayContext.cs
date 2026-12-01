@@ -14,6 +14,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly BluetoothDeviceService _service;
     private readonly LogitechBatteryService _logitech = new();
     private readonly System.Threading.Timer _hidTimer;
+    private readonly EventWaitHandle _activate;
     private readonly SettingsStore _store;
     private readonly AppSettings _settings;
     private readonly TaskbarStrip _strip;
@@ -28,11 +29,12 @@ internal sealed class TrayContext : ApplicationContext
     private bool _pendingSettings;
     private bool _pendingPanel;
 
-    public TrayContext(BluetoothDeviceService service, SettingsStore store, AppSettings settings)
+    public TrayContext(BluetoothDeviceService service, SettingsStore store, AppSettings settings, EventWaitHandle activate)
     {
         _service = service;
         _store = store;
         _settings = settings;
+        _activate = activate;
         _ui = new WindowsFormsSynchronizationContext();
 
         var args = Environment.GetCommandLineArgs();
@@ -62,6 +64,8 @@ internal sealed class TrayContext : ApplicationContext
 
         // 2.4G 设备走 HID++，一次查询要遍历接收器的多个槽位，放后台线程每 30 秒跑一次。
         _hidTimer = new System.Threading.Timer(_ => RefreshHid(), null, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(30));
+
+        new Thread(WatchActivation) { IsBackground = true, Name = "ActivationWatcher" }.Start();
     }
 
     private ContextMenuStrip BuildMenu()
@@ -110,6 +114,27 @@ internal sealed class TrayContext : ApplicationContext
     }
 
     private void BeginInvoke(Action action) => _strip.BeginInvoke(action);
+
+    /// <summary>第二个实例通过命名事件唤醒这里，把面板顶出来。</summary>
+    private void WatchActivation()
+    {
+        while (true)
+        {
+            try
+            {
+                _activate.WaitOne();
+                _ui.Post(_ => OpenPanel(), null);
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+            catch
+            {
+                return;
+            }
+        }
+    }
 
     /// <summary>托盘提示显示在线设备的电量，最多三台；NotifyIcon.Text 有 63 字符上限。</summary>
     private void UpdateTrayText()
