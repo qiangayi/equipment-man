@@ -50,9 +50,10 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
             {
                 await RefreshAsync();
             }
-            catch
+            catch (Exception ex)
             {
-                // 蓝牙服务偶尔会抽风，这一轮跳过即可。
+                // 蓝牙服务偶尔会抽风，这一轮跳过即可，但留个痕迹方便排障。
+                AppLog.Warn($"设备刷新失败: {ex.Message}");
             }
 
             try
@@ -145,8 +146,12 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
         var radio = BthNative.OpenRadio();
         if (radio == 0)
         {
+            AppLog.Error("没有找到蓝牙适配器");
             return OperationResult.Fail("没有找到蓝牙适配器");
         }
+
+        var action = connect ? "连接" : "断开";
+        AppLog.Info($"{action} {address} 开始");
 
         try
         {
@@ -170,9 +175,11 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
 
             if (!connect)
             {
-                return failed == 0
+                var result = failed == 0
                     ? OperationResult.Ok("已断开")
                     : OperationResult.Fail($"断开时有 {failed} 个服务返回错误");
+                AppLog.Info($"断开 {address} 结束: {result.Message}");
+                return result;
             }
 
             Thread.Sleep(300);
@@ -188,12 +195,15 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
                 }
             }
 
-            return failed == 0
+            var connectResult = failed == 0
                 ? OperationResult.Ok("已发起连接")
                 : OperationResult.Fail($"连接时有 {failed} 个服务返回错误");
+            AppLog.Info($"连接 {address} 结束: {connectResult.Message}");
+            return connectResult;
         }
         catch (Exception ex)
         {
+            AppLog.Error($"连接/断开 {address} 异常", ex);
             return OperationResult.Fail(ex.Message);
         }
         finally

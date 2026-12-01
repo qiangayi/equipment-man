@@ -16,7 +16,15 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
 
-        var store = new SettingsStore(AppContext.BaseDirectory);
+        var baseDirectory = AppContext.BaseDirectory;
+        AppLog.Init(Path.Combine(baseDirectory, "logs"));
+        AppLog.Info($"启动 v{typeof(Program).Assembly.GetName().Version}");
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            AppLog.Error("未处理异常", e.ExceptionObject as Exception);
+        Application.ThreadException += (_, e) => AppLog.Error("界面线程异常", e.Exception);
+
+        var store = new SettingsStore(baseDirectory);
         var settings = store.Load();
         var service = new BluetoothDeviceService();
 
