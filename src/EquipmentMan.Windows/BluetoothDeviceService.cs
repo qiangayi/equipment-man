@@ -58,7 +58,7 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(5), token);
+                await Task.Delay(TimeSpan.FromSeconds(3), token);
             }
             catch (OperationCanceledException)
             {

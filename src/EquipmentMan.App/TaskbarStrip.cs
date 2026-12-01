@@ -33,6 +33,8 @@ internal sealed class TaskbarStrip : Form
     private readonly Action _openSettings;
     private readonly Action _exit;
     private readonly System.Windows.Forms.Timer _guard = new() { Interval = 2000 };
+    private readonly System.Windows.Forms.Timer _pulse = new() { Interval = 110 };
+    private float _pulsePhase;
 
     private IReadOnlyList<DeviceSnapshot> _devices = [];
     private int _anchorOffset = 56;
@@ -55,6 +57,18 @@ internal sealed class TaskbarStrip : Form
         ContextMenuStrip = BuildMenu();
 
         _guard.Tick += (_, _) => EnsureAttached();
+
+        // 连接中：光点呼吸，靠定时器驱动重绘。
+        _pulse.Tick += (_, _) =>
+        {
+            _pulsePhase += 0.14f;
+            if (_pulsePhase > 1f)
+            {
+                _pulsePhase = 0f;
+            }
+
+            Invalidate();
+        };
     }
 
     protected override CreateParams CreateParams
@@ -106,6 +120,18 @@ internal sealed class TaskbarStrip : Form
         _positioned = true;
         Reposition();
         Invalidate();
+
+        if (_devices.Any(device => device.Busy))
+        {
+            if (!_pulse.Enabled)
+            {
+                _pulse.Start();
+            }
+        }
+        else if (_pulse.Enabled)
+        {
+            _pulse.Stop();
+        }
     }
 
     protected override void WndProc(ref Message m)
@@ -217,8 +243,10 @@ internal sealed class TaskbarStrip : Form
         using var fill = new SolidBrush(device.IsConnected ? Theme.Slot : Theme.SlotOffline);
         g.FillPath(fill, path);
 
-        var dotSize = (int)(7 * scale);
-        var color = device.IsConnected ? Theme.BatteryColor(device.BatteryPercent) : Theme.TextMuted;
+        var dotSize = device.Busy ? (int)(8 * scale) : (int)(7 * scale);
+        var color = device.Busy
+            ? Color.FromArgb(90 + (int)(150 * _pulsePhase), 96, 205, 255)
+            : device.IsConnected ? Theme.BatteryColor(device.BatteryPercent) : Theme.TextMuted;
         var dotLeft = rect.Left + (int)(9 * scale);
         using var dot = new SolidBrush(color);
         g.FillEllipse(dot, dotLeft, rect.Top + (rect.Height - dotSize) / 2, dotSize, dotSize);
@@ -226,12 +254,12 @@ internal sealed class TaskbarStrip : Form
         using var font = UiFont(10.5f * scale);
 
         // 右侧电量
-        var percent = device.BatteryText;
+        var percent = device.Busy ? "…" : device.BatteryText;
         var percentSize = TextRenderer.MeasureText(g, percent, font, Size.Empty, TextFormatFlags.NoPadding);
         var percentRect = new Rectangle(
             rect.Right - (int)(9 * scale) - percentSize.Width, rect.Top, percentSize.Width, rect.Height);
         TextRenderer.DrawText(g, percent, font, percentRect,
-            device.IsConnected ? Theme.Text : Theme.TextMuted,
+            device.Busy ? Theme.Accent : device.IsConnected ? Theme.Text : Theme.TextMuted,
             TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
 
         // 中间是设备名，放不下就省略号

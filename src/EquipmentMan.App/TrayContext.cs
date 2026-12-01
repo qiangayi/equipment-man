@@ -23,6 +23,9 @@ internal sealed class TrayContext : ApplicationContext
     private readonly SynchronizationContext _ui;
 
     private DevicePanel? _panel;
+    private readonly HashSet<string> _connecting = new(StringComparer.OrdinalIgnoreCase);
+    private readonly bool _demoBusy;
+    private bool _demoBusyStarted;
     private IReadOnlyList<DeviceSnapshot> _all = [];
     private IReadOnlyList<DeviceSnapshot> _display = [];
     private IReadOnlyList<DeviceSnapshot> _bluetooth = [];
@@ -40,6 +43,7 @@ internal sealed class TrayContext : ApplicationContext
         _ui = new WindowsFormsSynchronizationContext();
 
         var args = Environment.GetCommandLineArgs();
+        _demoBusy = args.Contains("--demo-busy", StringComparer.OrdinalIgnoreCase);
         _pendingSettings = args.Contains("--settings", StringComparer.OrdinalIgnoreCase);
         _pendingPanel = args.Contains("--panel", StringComparer.OrdinalIgnoreCase);
 
@@ -108,8 +112,31 @@ internal sealed class TrayContext : ApplicationContext
     {
         // _all 保留系统原名（设置页要显示），_display 套上自定义名称给条带/面板/托盘用。
         _all = _bluetooth.Concat(_hid).ToList();
+
+        if (_demoBusy && !_demoBusyStarted && _all.Count > 0)
+        {
+            // 开发辅助：把第一台设备标成"连接中"20 秒，方便看闪烁效果。
+            _demoBusyStarted = true;
+            var target = _settings.VisibleAddresses
+                .FirstOrDefault(address => _all.Any(d => string.Equals(d.Address, address, StringComparison.OrdinalIgnoreCase)))
+                ?? _all[0].Address;
+            _connecting.Add(target);
+            var demo = new System.Windows.Forms.Timer { Interval = 20000 };
+            demo.Tick += (_, _) =>
+            {
+                demo.Stop();
+                demo.Dispose();
+                _connecting.Remove(target);
+                ApplyDevices();
+            };
+            demo.Start();
+        }
         _display = _all
-            .Select(device => device with { Name = _settings.DisplayName(device.Address, device.Name) })
+            .Select(device => device with
+            {
+                Name = _settings.DisplayName(device.Address, device.Name),
+                Busy = _connecting.Contains(device.Address),
+            })
             .ToList();
 
         if (_settings.VisibleAddresses.Count == 0)
@@ -121,6 +148,7 @@ internal sealed class TrayContext : ApplicationContext
         _panel?.SetDevices(_display);
         UpdateTrayText();
         NotifyLowBattery();
+
 
         if (_pendingSettings)
         {
@@ -256,9 +284,28 @@ internal sealed class TrayContext : ApplicationContext
         return result;
     }
 
+    private void OnBusyChanged(string address, bool busy)
+    {
+        if (busy)
+        {
+            _connecting.Add(address);
+        }
+        else
+        {
+            _connecting.Remove(address);
+        }
+
+        ApplyDevices();
+    }
+
     private void OpenPanel()
     {
-        _panel ??= new DevicePanel(_service, OpenSettings);
+        if (_panel is null)
+        {
+            _panel = new DevicePanel(_service, OpenSettings);
+            _panel.BusyChanged += OnBusyChanged;
+        }
+
         _panel.SetDevices(_display);
 
         var anchor = _strip.RectangleToScreen(_strip.ClientRectangle);

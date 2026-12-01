@@ -28,6 +28,7 @@ powershell -File scripts/publish.ps1
 EquipmentMan.exe --panel          # 启动即打开设备面板
 EquipmentMan.exe --settings       # 启动即打开设置
 EquipmentMan.exe --exit-after=5   # 5 秒后自动退出（验证退出路径 / CI 冒烟）
+EquipmentMan.exe --demo-busy      # 把设备标成"连接中"，看闪烁动画
 ```
 
 ## 文件位置

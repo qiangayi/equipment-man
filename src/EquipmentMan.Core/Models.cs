@@ -32,6 +32,9 @@ public sealed record DeviceSnapshot(
     /// <summary>能否连接/断开。2.4G 设备只读电量，不能控制。</summary>
     public bool CanControl { get; init; } = true;
 
+    /// <summary>正在连接或断开，界面据此显示连接中的动画。</summary>
+    public bool Busy { get; init; }
+
     public string BatteryText => BatteryPercent is { } value ? $"{value}%" : "—";
 }
 

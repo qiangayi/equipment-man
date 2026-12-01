@@ -88,7 +88,12 @@ internal sealed class DeviceRow : Control
         nameFont.Dispose();
         subFont.Dispose();
 
-        if (Device.CanControl)
+        if (Device.Busy)
+        {
+            // 连接中不画按钮，避免重复点击。
+            DrawBusyBadge(g, scale);
+        }
+        else if (Device.CanControl)
         {
             DrawAction(g, scale);
         }
@@ -131,6 +136,12 @@ internal sealed class DeviceRow : Control
             return;
         }
 
+        if (Device.Busy)
+        {
+            TextRenderer.DrawText(g, "连接中…", font, new Point(x, origin.Y), Color.FromArgb(96, 205, 255), TextFormatFlags.NoPrefix);
+            return;
+        }
+
         var text = Device.IsConnected ? $"已连接 · {Device.BatteryText}" : "未连接";
         TextRenderer.DrawText(g, text, font, new Point(x, origin.Y), color, TextFormatFlags.NoPrefix);
     }
@@ -164,6 +175,21 @@ internal sealed class DeviceRow : Control
         {
             g.FillPath(fillBrush, fillPath);
         }
+    }
+
+    private void DrawBusyBadge(Graphics g, float scale)
+    {
+        var width = (int)(62 * scale);
+        var height = (int)(28 * scale);
+        var rect = new Rectangle(Width - width - (int)(12 * scale), (Height - height) / 2, width, height);
+        using var path = Theme.Rounded(rect, (int)(7 * scale));
+        using var fill = new SolidBrush(Color.FromArgb(26, 96, 205, 255));
+        g.FillPath(fill, path);
+
+        var font = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Regular, GraphicsUnit.Pixel);
+        TextRenderer.DrawText(g, "…", font, rect, Color.FromArgb(150, 210, 245),
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        font.Dispose();
     }
 
     private void DrawAction(Graphics g, float scale)

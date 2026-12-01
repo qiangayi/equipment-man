@@ -17,6 +17,8 @@ internal sealed class DevicePanel : Form
     private IReadOnlyList<DeviceSnapshot> _devices = [];
     private bool _busy;
 
+    public event Action<string, bool>? BusyChanged;
+
     public DevicePanel(BluetoothDeviceService service, Action openSettings)
     {
         _service = service;
@@ -147,6 +149,12 @@ internal sealed class DevicePanel : Form
         }
     }
 
+    private async Task FollowUpRefreshAsync()
+    {
+        await Task.Delay(1500);
+        await _service.RefreshAsync();
+    }
+
     private async Task RefreshNowAsync()
     {
         _footerLeft.Text = "正在刷新…";
@@ -162,6 +170,8 @@ internal sealed class DevicePanel : Form
         }
 
         _busy = true;
+        BusyChanged?.Invoke(device.Address, true);
+
         try
         {
             var current = _devices.FirstOrDefault(d => d.Address == device.Address) ?? device;
@@ -173,9 +183,13 @@ internal sealed class DevicePanel : Form
 
             _footerLeft.Text = result.Message;
             await _service.RefreshAsync();
+
+            // 系统属性有时比链路状态慢一拍，补一次延迟刷新。
+            _ = FollowUpRefreshAsync();
         }
         finally
         {
+            BusyChanged?.Invoke(device.Address, false);
             _busy = false;
         }
     }
