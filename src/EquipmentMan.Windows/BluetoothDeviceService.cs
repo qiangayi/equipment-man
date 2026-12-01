@@ -326,6 +326,19 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
         return matches.Count > 0 ? matches[^1].Value : string.Empty;
     }
 
+    /// <summary>只发取消信号，不等待循环结束——退出路径上不能阻塞 UI 线程。</summary>
+    public void Stop()
+    {
+        try
+        {
+            _cts.Cancel();
+        }
+        catch
+        {
+            // 已释放或已取消，忽略。
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _cts.CancelAsync();

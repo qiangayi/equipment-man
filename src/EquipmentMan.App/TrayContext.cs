@@ -66,6 +66,20 @@ internal sealed class TrayContext : ApplicationContext
         _hidTimer = new System.Threading.Timer(_ => RefreshHid(), null, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(30));
 
         new Thread(WatchActivation) { IsBackground = true, Name = "ActivationWatcher" }.Start();
+
+        // 开发辅助：--exit-after=秒数，用来验证退出路径（也方便 CI 冒烟）。
+        var exitArg = args.FirstOrDefault(a => a.StartsWith("--exit-after=", StringComparison.OrdinalIgnoreCase));
+        if (exitArg is not null && int.TryParse(exitArg.Split('=')[1], out var exitSeconds))
+        {
+            var exitTimer = new System.Windows.Forms.Timer { Interval = Math.Max(1, exitSeconds) * 1000 };
+            exitTimer.Tick += (_, _) =>
+            {
+                exitTimer.Stop();
+                exitTimer.Dispose();
+                ExitApp();
+            };
+            exitTimer.Start();
+        }
     }
 
     private ContextMenuStrip BuildMenu()
@@ -303,10 +317,15 @@ internal sealed class TrayContext : ApplicationContext
     protected override void ExitThreadCore()
     {
         _hidTimer.Dispose();
+
+        // 这里绝对不能同步等待异步释放：DisposeAsync 会捕获 UI 同步上下文，
+        // 而 UI 线程正被 GetResult 阻塞，await 永远回不来，进程就挂住了。
+        _service.Stop();
+
         _tray.Visible = false;
         _tray.Dispose();
         _panel?.Dispose();
-        _service.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _strip.Dispose();
         base.ExitThreadCore();
     }
 }

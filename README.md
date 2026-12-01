@@ -25,8 +25,9 @@ powershell -File scripts/publish.ps1
 开发时可用启动参数直接打开界面，省得每次去点：
 
 ```powershell
-EquipmentMan.exe --panel      # 启动即打开设备面板
-EquipmentMan.exe --settings   # 启动即打开设置
+EquipmentMan.exe --panel          # 启动即打开设备面板
+EquipmentMan.exe --settings       # 启动即打开设置
+EquipmentMan.exe --exit-after=5   # 5 秒后自动退出（验证退出路径 / CI 冒烟）
 ```
 
 ## 文件位置
