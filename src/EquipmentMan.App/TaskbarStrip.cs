@@ -26,7 +26,7 @@ internal sealed class TaskbarStrip : Form
     private const int SlotWidth = 116;
     private const int SlotGap = 6;
     private const int SlotPadding = 6;
-    private const int AnchorOffset = 200;
+    private const int MaxAnchorOffset = 800;
 
     private readonly Action _openPanel;
     private readonly Action _openSettings;
@@ -34,6 +34,7 @@ internal sealed class TaskbarStrip : Form
     private readonly System.Windows.Forms.Timer _guard = new() { Interval = 2000 };
 
     private IReadOnlyList<DeviceSnapshot> _devices = [];
+    private int _anchorOffset = 56;
     private bool _positioned;
     private nint _taskbar;
     private int _createdMessage;
@@ -78,6 +79,19 @@ internal sealed class TaskbarStrip : Form
         _createdMessage = RegisterWindowMessage("TaskbarCreated");
         Attach();
         _guard.Start();
+    }
+
+    /// <summary>任务栏条相对任务栏左端的偏移，0 表示紧贴左端。</summary>
+    public void SetAnchorOffset(int pixels)
+    {
+        var clamped = Math.Clamp(pixels, 0, MaxAnchorOffset);
+        if (clamped == _anchorOffset)
+        {
+            return;
+        }
+
+        _anchorOffset = clamped;
+        Reposition();
     }
 
     public void SetDevices(IReadOnlyList<DeviceSnapshot> devices)
@@ -160,7 +174,7 @@ internal sealed class TaskbarStrip : Form
         var width = (int)Math.Round((SlotPadding * 2 + count * SlotWidth + (count - 1) * SlotGap) * scale);
         var height = Math.Max(24, bar.Bottom - bar.Top - (int)Math.Round(10 * scale));
 
-        var x = bar.Left + (int)Math.Round(AnchorOffset * scale);
+        var x = bar.Left + (int)Math.Round(_anchorOffset * scale);
         var y = bar.Top + (bar.Bottom - bar.Top - height) / 2;
 
         SetWindowPos(Handle, 0, x - bar.Left, y - bar.Top, width, height, SwpNoZOrder | SwpNoActivate);

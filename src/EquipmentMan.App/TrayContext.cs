@@ -23,6 +23,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private DevicePanel? _panel;
     private IReadOnlyList<DeviceSnapshot> _all = [];
+    private IReadOnlyList<DeviceSnapshot> _display = [];
     private IReadOnlyList<DeviceSnapshot> _bluetooth = [];
     private IReadOnlyList<DeviceSnapshot> _hid = [];
     private readonly Dictionary<string, int> _notified = new(StringComparer.OrdinalIgnoreCase);
@@ -42,6 +43,7 @@ internal sealed class TrayContext : ApplicationContext
         _pendingPanel = args.Contains("--panel", StringComparer.OrdinalIgnoreCase);
 
         _strip = new TaskbarStrip(OpenPanel, OpenSettings, ExitApp);
+        _strip.SetAnchorOffset(_settings.StripOffset);
         _strip.Show();
 
         _tray = new NotifyIcon
@@ -103,8 +105,9 @@ internal sealed class TrayContext : ApplicationContext
 
     private void ApplyDevices()
     {
-        // 自定义名称统一在这里覆盖一次，条带、面板、托盘提示、通知都跟着变。
-        _all = _bluetooth.Concat(_hid)
+        // _all 保留系统原名（设置页要显示），_display 套上自定义名称给条带/面板/托盘用。
+        _all = _bluetooth.Concat(_hid).ToList();
+        _display = _all
             .Select(device => device with { Name = _settings.DisplayName(device.Address, device.Name) })
             .ToList();
 
@@ -114,7 +117,7 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         _strip.SetDevices(VisibleDevices());
-        _panel?.SetDevices(_all);
+        _panel?.SetDevices(_display);
         UpdateTrayText();
         NotifyLowBattery();
 
@@ -158,7 +161,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         try
         {
-            var connected = _all.Where(d => d.IsConnected).Take(3).Select(d => $"{d.Name} {d.BatteryText}").ToList();
+            var connected = _display.Where(d => d.IsConnected).Take(3).Select(d => $"{d.Name} {d.BatteryText}").ToList();
             var text = connected.Count > 0 ? string.Join(" · ", connected) : "设备面板 · 蓝牙";
             _tray.Text = text.Length > 60 ? text[..60] : text;
         }
@@ -200,7 +203,7 @@ internal sealed class TrayContext : ApplicationContext
 
         var thresholds = new AlertThresholds(_settings.WarningThreshold, _settings.CriticalThreshold);
 
-        foreach (var device in _all.Where(d => d.IsConnected && d.BatteryPercent is not null))
+        foreach (var device in _display.Where(d => d.IsConnected && d.BatteryPercent is not null))
         {
             var percent = device.BatteryPercent!.Value;
             var bucket = thresholds.Bucket(percent);
@@ -234,7 +237,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private IReadOnlyList<DeviceSnapshot> VisibleDevices()
     {
-        var map = _all.ToDictionary(d => d.Address, StringComparer.OrdinalIgnoreCase);
+        var map = _display.ToDictionary(d => d.Address, StringComparer.OrdinalIgnoreCase);
         var result = new List<DeviceSnapshot>();
         foreach (var address in _settings.VisibleAddresses)
         {
@@ -255,7 +258,7 @@ internal sealed class TrayContext : ApplicationContext
     private void OpenPanel()
     {
         _panel ??= new DevicePanel(_service, OpenSettings);
-        _panel.SetDevices(_all);
+        _panel.SetDevices(_display);
 
         var anchor = _strip.RectangleToScreen(_strip.ClientRectangle);
         _panel.ShowNear(anchor);
@@ -278,8 +281,10 @@ internal sealed class TrayContext : ApplicationContext
         _settings.MaxSlots = form.MaxSlots;
         _settings.NotifyOnLowBattery = form.NotifyOnLowBattery;
         _settings.DeviceNames = form.DeviceNames;
+        _settings.StripOffset = form.StripOffset;
         _store.Save(_settings);
         ApplyStartWithWindows(form.StartWithWindows);
+        _strip.SetAnchorOffset(form.StripOffset);
         ApplyDevices();
     }
 

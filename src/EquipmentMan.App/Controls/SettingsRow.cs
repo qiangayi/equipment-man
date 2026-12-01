@@ -137,19 +137,37 @@ internal sealed class SettingsRow : Control
         }
 
         var nameFont = new Font("Microsoft YaHei UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
+        var originalFont = new Font("Microsoft YaHei UI", 10f, FontStyle.Regular, GraphicsUnit.Pixel);
         var hintFont = new Font("Microsoft YaHei UI", 11f, FontStyle.Regular, GraphicsUnit.Pixel);
 
         var hintWidth = (int)(70 * scale);
         var textLeft = box.Right + (int)(12 * scale);
-        var textRect = new Rectangle(textLeft, 0, Width - textLeft - hintWidth - (int)(16 * scale), Height);
-        TextRenderer.DrawText(g, DisplayName, nameFont, textRect, Theme.Text,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        var textWidth = Width - textLeft - hintWidth - (int)(16 * scale);
+
+        // 改过名时把原名放在下面一行，避免用户认不出是哪个设备。
+        if (!string.Equals(DisplayName, Device.Name, StringComparison.Ordinal))
+        {
+            var aliasRect = new Rectangle(textLeft, (int)(5 * scale), textWidth, (int)(20 * scale));
+            TextRenderer.DrawText(g, DisplayName, nameFont, aliasRect, Theme.Text,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+            var originalRect = new Rectangle(textLeft, (int)(24 * scale), textWidth, (int)(16 * scale));
+            TextRenderer.DrawText(g, $"原名 {Device.Name}", originalFont, originalRect, Theme.TextMuted,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+        else
+        {
+            var textRect = new Rectangle(textLeft, 0, textWidth, Height);
+            TextRenderer.DrawText(g, DisplayName, nameFont, textRect, Theme.Text,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
 
         var hintRect = new Rectangle(Width - hintWidth - (int)(14 * scale), 0, hintWidth, Height);
         TextRenderer.DrawText(g, Hint, hintFont, hintRect, Theme.TextMuted,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
 
         nameFont.Dispose();
+        originalFont.Dispose();
         hintFont.Dispose();
     }
 }

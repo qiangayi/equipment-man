@@ -17,6 +17,9 @@ public sealed class AppSettings
 
     public bool StartWithWindows { get; set; }
 
+    /// <summary>任务栏条距离任务栏左端的偏移（96 DPI 像素）。0 紧贴左端。</summary>
+    public int StripOffset { get; set; } = 56;
+
     /// <summary>设备地址 → 自定义名称。空则用系统名称。</summary>
     public Dictionary<string, string> DeviceNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

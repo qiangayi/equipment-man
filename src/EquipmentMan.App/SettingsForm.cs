@@ -14,6 +14,8 @@ internal sealed class SettingsForm : Form
     private readonly Slider _critical = new();
     private readonly Label _warningValue = new();
     private readonly Label _criticalValue = new();
+    private readonly Slider _offset = new();
+    private readonly Label _offsetValue = new();
     private SettingsRow? _selected;
 
     private SettingsForm()
@@ -23,7 +25,7 @@ internal sealed class SettingsForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(440, 724);
+        ClientSize = new Size(440, 784);
         BackColor = Theme.Surface;
         ForeColor = Theme.Text;
         Font = new Font("Microsoft YaHei UI", 9.5f);
@@ -61,12 +63,13 @@ internal sealed class SettingsForm : Form
         BuildSliderRow(batteryCard, "告急", _critical, _criticalValue, 56, Theme.Critical);
 
         var generalLabel = MakeSectionLabel("通用", 564);
-        var generalCard = new Card { Bounds = new Rectangle(16, 586, 408, 76) };
+        var generalCard = new Card { Bounds = new Rectangle(16, 586, 408, 134) };
         BuildToggleRow(generalCard, "开机自动启动", _autoStart, 0);
         BuildToggleRow(generalCard, "低电量时弹提醒", _notify, 38);
+        BuildOffsetRow(generalCard);
 
-        var ok = MakeButton("保存", 248, 680, 84);
-        var cancel = MakeButton("取消", 340, 680, 84);
+        var ok = MakeButton("保存", 248, 740, 84);
+        var cancel = MakeButton("取消", 340, 740, 84);
         ok.Kind = ButtonKind.Primary;
         ok.Click += (_, _) => Save();
         cancel.Click += (_, _) => DialogResult = DialogResult.Cancel;
@@ -91,6 +94,8 @@ internal sealed class SettingsForm : Form
     public int CriticalThreshold { get; private set; } = 10;
 
     public int MaxSlots { get; private set; } = 4;
+
+    public int StripOffset { get; private set; } = 56;
 
     public Dictionary<string, string> DeviceNames { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -128,6 +133,8 @@ internal sealed class SettingsForm : Form
 
         form._autoStart.Checked = settings.StartWithWindows;
         form._notify.Checked = settings.NotifyOnLowBattery;
+        form._offset.Value = Math.Clamp(settings.StripOffset, 0, 600);
+        form._offsetValue.Text = $"{form._offset.Value} px";
         form._warning.Value = Math.Clamp(settings.WarningThreshold, 5, 60);
         form._critical.Value = Math.Clamp(settings.CriticalThreshold, 1, 45);
         form.UpdateSliderLabels();
@@ -201,6 +208,33 @@ internal sealed class SettingsForm : Form
 
         toggle.Location = new Point(352, top + 6);
         card.Controls.Add(toggle);
+    }
+
+    private void BuildOffsetRow(Card card)
+    {
+        card.Controls.Add(new Label
+        {
+            Text = "任务栏条左侧偏移",
+            ForeColor = Theme.Text,
+            AutoSize = true,
+            Location = new Point(14, 78),
+            BackColor = Theme.Surface2,
+            Font = new Font("Microsoft YaHei UI", 9.5f),
+        });
+
+        _offsetValue.ForeColor = Theme.Text;
+        _offsetValue.AutoSize = true;
+        _offsetValue.BackColor = Theme.Surface2;
+        _offsetValue.Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
+        _offsetValue.Location = new Point(338, 78);
+
+        _offset.Minimum = 0;
+        _offset.Maximum = 600;
+        _offset.Bounds = new Rectangle(14, 104, 380, 18);
+        _offset.ValueChanged += (_, _) => _offsetValue.Text = $"{_offset.Value} px";
+
+        card.Controls.Add(_offsetValue);
+        card.Controls.Add(_offset);
     }
 
     private void UpdateSliderLabels()
@@ -310,6 +344,7 @@ internal sealed class SettingsForm : Form
         WarningThreshold = thresholds.Warning;
         CriticalThreshold = thresholds.Critical;
         MaxSlots = SelectedAddresses.Count == 0 ? 4 : Math.Clamp(SelectedAddresses.Count, 1, 4);
+        StripOffset = _offset.Value;
 
         DialogResult = DialogResult.OK;
     }
