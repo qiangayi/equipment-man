@@ -3,6 +3,8 @@ using System.Text;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
 using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Storage.Streams;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Devices.Enumeration;
 
@@ -32,6 +34,7 @@ internal static class Program
             "connect" => SwitchService(args, connect: true),
             "disconnect" => SwitchService(args, connect: false),
             "gatt" => await GattAsync(args),
+            "adv" => await AdvAsync(args),
             _ => Usage(),
         };
     }
@@ -107,6 +110,41 @@ internal static class Program
         return 0;
     }
 
+    private static async Task<int> AdvAsync(string[] args)
+    {
+        var seconds = args.Length > 1 && int.TryParse(args[1], out var parsed) ? parsed : 10;
+        var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
+
+        watcher.Received += (_, e) =>
+        {
+            var advertisement = e.Advertisement;
+            var payload = new List<string>();
+
+            foreach (var data in advertisement.ManufacturerData)
+            {
+                var bytes = new byte[data.Data.Length];
+                using var reader = DataReader.FromBuffer(data.Data);
+                reader.ReadBytes(bytes);
+                payload.Add($"MFG[0x{data.CompanyId:X4}]={Convert.ToHexString(bytes)}");
+            }
+
+            foreach (var section in advertisement.DataSections)
+            {
+                var bytes = new byte[section.Data.Length];
+                using var reader = DataReader.FromBuffer(section.Data);
+                reader.ReadBytes(bytes);
+                payload.Add($"SEC[{section.DataType:X2}]={Convert.ToHexString(bytes)}");
+            }
+
+            Console.WriteLine($"{e.BluetoothAddress:X12} rssi={e.RawSignalStrengthInDBm,4} name=\"{advertisement.LocalName}\" {string.Join(" ", payload)}");
+        };
+
+        watcher.Start();
+        await Task.Delay(TimeSpan.FromSeconds(seconds));
+        watcher.Stop();
+        return 0;
+    }
+
     private static async Task<int> GattAsync(string[] args)
     {
         if (!TryParseAddress(args, out var address))
@@ -149,7 +187,32 @@ internal static class Program
                 }
                 else
                 {
-                    Console.WriteLine($"      {characteristic.Uuid}");
+                    var props = characteristic.CharacteristicProperties;
+                    var flags = string.Join(",", new[]
+                    {
+                        props.HasFlag(GattCharacteristicProperties.Read) ? "R" : null,
+                        props.HasFlag(GattCharacteristicProperties.Write) ? "W" : null,
+                        props.HasFlag(GattCharacteristicProperties.WriteWithoutResponse) ? "WNR" : null,
+                        props.HasFlag(GattCharacteristicProperties.Notify) ? "N" : null,
+                        props.HasFlag(GattCharacteristicProperties.Indicate) ? "I" : null,
+                    }.Where(x => x is not null));
+                    Console.WriteLine($"      {characteristic.Uuid} [{flags}]");
+
+                    if (props.HasFlag(GattCharacteristicProperties.Read))
+                    {
+                        try
+                        {
+                            var value = await characteristic.ReadValueAsync(BluetoothCacheMode.Uncached);
+                            var hex = value.Status == GattCommunicationStatus.Success
+                                ? Convert.ToHexString(value.Value.ToArray())
+                                : value.Status.ToString();
+                            Console.WriteLine($"        value = {hex}");
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"        read failed: {ex.Message}");
+                        }
+                    }
                 }
             }
         }
