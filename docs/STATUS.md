@@ -12,7 +12,7 @@
 | 4 | 连接：全关 → 开 110B/110E/111E | ✅ 通过 | FreeClip 3 秒内重连，电量恢复（80%→70%） |
 | 5 | 断开：关全部服务，且不自动回连 | ✅ 通过 | 关闭 6 个服务后 3 秒内断开，观察期内未自动回连 |
 | 6 | 第二台设备（音箱）连接 | ⚠️ 部分 | SRS-XB10 服务开关全成功但未连上，疑似设备关机/不在范围 |
-| 7 | Win11 任务栏嵌入 Demo | ⬜ 待测 | M0 后半段 |
+| 7 | Win11 任务栏嵌入 Demo | ✅ 通过 | 两种锚点都能显示；**关键：必须在 `CreateParams` 里带 `WS_EX_LAYERED`**，事后补设无效 |
 
 ## 探针用法
 
@@ -37,6 +37,8 @@ dotnet run --project src/EquipmentMan.Probe -c Debug -- disconnect 54:D9:C6:C6:0
 - ~~提权~~：M0 实测**不需要管理员权限**，绿色版双击即用，无需助手进程。
 - 设备关机时 `SetServiceState` 仍返回 0（服务已启用），只是物理上连不上——UI 需要超时判定，不能只看返回值。
 - 任务栏槽位最多 4 个，锚定应用图标区左侧。
+- **任务栏嵌入必须用分层窗口**：`WS_EX_LAYERED` 要在 `CreateParams` 里声明，建好句柄后再 `SetWindowLong` 补设无效——窗口会"逻辑上在最上层、`WindowFromPoint` 也能命中，但屏幕上什么都不显示"。这一条踩了将近一小时。
+- 屏幕截图要注意 DPI 虚拟化：PowerShell 默认非 DPI 感知，`GetWindowRect` 拿到的是逻辑坐标，直接 `CopyFromScreen` 会截错区域。
 
 ## 红线
 
