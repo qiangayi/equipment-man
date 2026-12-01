@@ -20,6 +20,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private DevicePanel? _panel;
     private IReadOnlyList<DeviceSnapshot> _all = [];
+    private readonly Dictionary<string, int> _notified = new(StringComparer.OrdinalIgnoreCase);
     private bool _pendingSettings;
     private bool _pendingPanel;
 
@@ -84,6 +85,7 @@ internal sealed class TrayContext : ApplicationContext
 
         _strip.SetDevices(VisibleDevices());
         _panel?.SetDevices(_all);
+        NotifyLowBattery();
 
         if (_pendingSettings)
         {
@@ -98,6 +100,37 @@ internal sealed class TrayContext : ApplicationContext
     }
 
     private void BeginInvoke(Action action) => _strip.BeginInvoke(action);
+
+    /// <summary>
+    /// 电量跌破告警线才提醒一次；回升或充电后重新武装，避免每次轮询都弹。
+    /// </summary>
+    private void NotifyLowBattery()
+    {
+        if (!_settings.NotifyOnLowBattery)
+        {
+            return;
+        }
+
+        foreach (var device in _all.Where(d => d.IsConnected && d.BatteryPercent is not null))
+        {
+            var percent = device.BatteryPercent!.Value;
+            var bucket = percent <= _settings.CriticalThreshold ? 2
+                : percent <= _settings.WarningThreshold ? 1
+                : 0;
+
+            _notified.TryGetValue(device.Address, out var previous);
+            if (bucket > previous)
+            {
+                _tray.ShowBalloonTip(
+                    6000,
+                    $"{device.Name} 电量{(bucket == 2 ? "告急" : "偏低")}",
+                    $"剩余 {percent}%",
+                    bucket == 2 ? ToolTipIcon.Error : ToolTipIcon.Warning);
+            }
+
+            _notified[device.Address] = bucket;
+        }
+    }
 
     /// <summary>首次运行：默认把当前已连接的设备放上任务栏。</summary>
     private void SeedDefaultSelection()
