@@ -191,10 +191,15 @@ internal sealed class DevicePanel : Form
             action.Enabled = false;
             action.Text = "…";
             var current = _devices.FirstOrDefault(d => d.Address == device.Address) ?? device;
+            status.Text = current.IsConnected ? "正在断开…" : "正在连接…";
+            status.ForeColor = Theme.TextMuted;
+
             var result = current.IsConnected
                 ? await _service.DisconnectAsync(current)
                 : await _service.ConnectAsync(current);
+
             status.Text = result.Message;
+            status.ForeColor = result.Success ? Theme.Good : Theme.Critical;
             await _service.RefreshAsync();
             action.Enabled = true;
         };

@@ -130,8 +130,57 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
         DevicesChanged?.Invoke(this, list);
     }
 
-    public Task<OperationResult> ConnectAsync(DeviceSnapshot device) =>
-        Task.Run(() => Switch(device.Address, connect: true));
+    public async Task<OperationResult> ConnectAsync(DeviceSnapshot device)
+    {
+        var result = await Task.Run(() => Switch(device.Address, connect: true));
+        if (!result.Success)
+        {
+            return result;
+        }
+
+        // 服务开关返回成功只代表"驱动已启用"，不代表设备真的连上了。
+        // 耳机没开机时同样返回 0，必须再等链路状态。
+        var connected = await WaitForConnectionAsync(device.Address, TimeSpan.FromSeconds(8));
+        var final = connected
+            ? OperationResult.Ok("已连接")
+            : OperationResult.Fail("未连接上，设备可能已关机或不在范围内");
+        AppLog.Info($"连接 {device.Address} 最终结果: {final.Message}");
+        return final;
+    }
+
+    private static async Task<bool> WaitForConnectionAsync(string address, TimeSpan timeout)
+    {
+        if (!ulong.TryParse(address, System.Globalization.NumberStyles.HexNumber, null, out var parsed))
+        {
+            return false;
+        }
+
+        var radio = BthNative.OpenRadio();
+        if (radio == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+            while (Environment.TickCount64 < deadline)
+            {
+                if (BthNative.TryFindDevice(radio, parsed, out var info) && info.Connected != 0)
+                {
+                    return true;
+                }
+
+                await Task.Delay(500);
+            }
+
+            return false;
+        }
+        finally
+        {
+            BthNative.CloseHandle(radio);
+        }
+    }
 
     public Task<OperationResult> DisconnectAsync(DeviceSnapshot device) =>
         Task.Run(() => Switch(device.Address, connect: false));
