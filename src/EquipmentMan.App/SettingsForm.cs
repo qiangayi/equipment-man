@@ -21,6 +21,8 @@ internal sealed class SettingsForm : Form
     private SettingsForm()
     {
         Text = "设备面板 · 设置";
+        Icon = AppIcon.Create();
+        Theme.UseDarkTitleBar(this);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -253,10 +255,11 @@ internal sealed class SettingsForm : Form
         using var dialog = new Form
         {
             Text = "重命名设备",
+            Icon = Icon,
             FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
             MaximizeBox = false,
             MinimizeBox = false,
-            StartPosition = FormStartPosition.CenterParent,
             ClientSize = new Size(340, 130),
             BackColor = Theme.Surface,
             ForeColor = Theme.Text,

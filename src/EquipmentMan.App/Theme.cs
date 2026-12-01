@@ -38,6 +38,35 @@ internal static class Theme
         return path;
     }
 
+    /// <summary>Win11 深色标题栏，和界面配色统一。</summary>
+    public static void UseDarkTitleBar(Form form)
+    {
+        void Apply()
+        {
+            try
+            {
+                var enabled = 1;
+                DwmSetWindowAttribute(form.Handle, 20, ref enabled, sizeof(int));
+            }
+            catch
+            {
+                // 老系统没有这个属性，忽略。
+            }
+        }
+
+        if (form.IsHandleCreated)
+        {
+            Apply();
+        }
+        else
+        {
+            form.HandleCreated += (_, _) => Apply();
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+
     /// <summary>把容器自带的滚动条换成暗色，避免白条突兀。</summary>
     public static void UseDarkScrollbars(Control control)
     {
