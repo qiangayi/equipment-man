@@ -7,6 +7,7 @@ internal sealed class SettingsForm : Form
 {
     private readonly CheckedListBox _list = new();
     private readonly CheckBox _autoStart = new();
+    private readonly CheckBox _notify = new();
     private readonly NumericUpDown _warning = new();
     private readonly NumericUpDown _critical = new();
     private readonly NumericUpDown _maxSlots = new();
@@ -54,6 +55,11 @@ internal sealed class SettingsForm : Form
         _autoStart.AutoSize = true;
         _autoStart.Location = new Point(16, 392);
 
+        _notify.Text = "低电量时弹提醒";
+        _notify.ForeColor = Theme.Text;
+        _notify.AutoSize = true;
+        _notify.Location = new Point(16, 420);
+
         var ok = MakeButton("保存", 232, 470, 80);
         var cancel = MakeButton("取消", 324, 470, 80);
         ok.Click += (_, _) => Save();
@@ -61,12 +67,14 @@ internal sealed class SettingsForm : Form
         AcceptButton = ok;
         CancelButton = cancel;
 
-        Controls.AddRange([hint, _list, up, down, warningLabel, _warning, criticalLabel, _critical, slotsLabel, _maxSlots, _autoStart, ok, cancel]);
+        Controls.AddRange([hint, _list, up, down, warningLabel, _warning, criticalLabel, _critical, slotsLabel, _maxSlots, _autoStart, _notify, ok, cancel]);
     }
 
     public List<string> SelectedAddresses { get; private set; } = [];
 
     public bool StartWithWindows { get; private set; }
+
+    public bool NotifyOnLowBattery { get; private set; } = true;
 
     public int WarningThreshold { get; private set; } = 20;
 
@@ -103,6 +111,7 @@ internal sealed class SettingsForm : Form
         }
 
         form._autoStart.Checked = settings.StartWithWindows;
+        form._notify.Checked = settings.NotifyOnLowBattery;
         form._warning.Value = Math.Clamp(settings.WarningThreshold, 5, 60);
         form._critical.Value = Math.Clamp(settings.CriticalThreshold, 1, 45);
         form._maxSlots.Value = Math.Clamp(settings.MaxSlots, 1, 4);
@@ -173,6 +182,7 @@ internal sealed class SettingsForm : Form
         }
 
         StartWithWindows = _autoStart.Checked;
+        NotifyOnLowBattery = _notify.Checked;
 
         var thresholds = AlertThresholds.Normalize((int)_warning.Value, (int)_critical.Value);
         WarningThreshold = thresholds.Warning;

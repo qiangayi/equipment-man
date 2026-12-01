@@ -94,6 +94,7 @@ internal sealed class TrayContext : ApplicationContext
 
         _strip.SetDevices(VisibleDevices());
         _panel?.SetDevices(_all);
+        UpdateTrayText();
         NotifyLowBattery();
 
         if (_pendingSettings)
@@ -109,6 +110,21 @@ internal sealed class TrayContext : ApplicationContext
     }
 
     private void BeginInvoke(Action action) => _strip.BeginInvoke(action);
+
+    /// <summary>托盘提示显示在线设备的电量，最多三台；NotifyIcon.Text 有 63 字符上限。</summary>
+    private void UpdateTrayText()
+    {
+        try
+        {
+            var connected = _all.Where(d => d.IsConnected).Take(3).Select(d => $"{d.Name} {d.BatteryText}").ToList();
+            var text = connected.Count > 0 ? string.Join(" · ", connected) : "设备面板 · 蓝牙";
+            _tray.Text = text.Length > 60 ? text[..60] : text;
+        }
+        catch
+        {
+            // 托盘提示写不进去不影响功能。
+        }
+    }
 
     private void RefreshHid()
     {
@@ -218,6 +234,7 @@ internal sealed class TrayContext : ApplicationContext
         _settings.WarningThreshold = form.WarningThreshold;
         _settings.CriticalThreshold = form.CriticalThreshold;
         _settings.MaxSlots = form.MaxSlots;
+        _settings.NotifyOnLowBattery = form.NotifyOnLowBattery;
         _store.Save(_settings);
         ApplyStartWithWindows(form.StartWithWindows);
         ApplyDevices();
