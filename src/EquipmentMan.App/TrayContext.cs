@@ -286,6 +286,23 @@ internal static class AppIcon
 {
     public static Icon Create()
     {
+        // 优先用 exe 自带的图标（app.ico），失败再退回手绘，保证托盘不空白。
+        try
+        {
+            if (Environment.ProcessPath is { } path)
+            {
+                var icon = Icon.ExtractAssociatedIcon(path);
+                if (icon is not null)
+                {
+                    return icon;
+                }
+            }
+        }
+        catch
+        {
+            // 落到手绘分支。
+        }
+
         using var bitmap = new Bitmap(64, 64);
         using var g = Graphics.FromImage(bitmap);
         g.SmoothingMode = SmoothingMode.AntiAlias;
