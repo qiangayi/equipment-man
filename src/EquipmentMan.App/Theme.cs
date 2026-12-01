@@ -5,7 +5,9 @@ namespace EquipmentMan.App;
 /// <summary>统一的配色与绘制小工具。</summary>
 internal static class Theme
 {
-    public static readonly Color Surface = Color.FromArgb(32, 32, 32);
+    public static readonly Color Surface = Color.FromArgb(28, 28, 30);
+    public static readonly Color Surface2 = Color.FromArgb(35, 35, 38);
+    public static readonly Color Surface3 = Color.FromArgb(43, 43, 47);
     public static readonly Color Slot = Color.FromArgb(45, 45, 45);
     public static readonly Color SlotOffline = Color.FromArgb(38, 38, 38);
     public static readonly Color Text = Color.FromArgb(235, 235, 235);

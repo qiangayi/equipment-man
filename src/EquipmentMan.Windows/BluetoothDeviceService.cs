@@ -263,20 +263,46 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
 
     private static DeviceKind InferKind(string category, string name)
     {
+        string[] controllerHints = ["controller", "手柄", "gamepad", "xbox", "dualsense", "dualshock"];
+        if (controllerHints.Any(hint => name.Contains(hint, StringComparison.OrdinalIgnoreCase)))
+        {
+            return DeviceKind.Controller;
+        }
+
+        string[] keyboardHints = ["keyboard", "键盘"];
+        if (keyboardHints.Any(hint => name.Contains(hint, StringComparison.OrdinalIgnoreCase)))
+        {
+            return DeviceKind.Keyboard;
+        }
+
+        string[] mouseHints = ["mouse", "鼠标"];
+        if (mouseHints.Any(hint => name.Contains(hint, StringComparison.OrdinalIgnoreCase)))
+        {
+            return DeviceKind.Mouse;
+        }
+
+        string[] speakerHints = ["speaker", "音箱", "soundbar", "xb", "srs", "charge"];
+        if (speakerHints.Any(hint => name.Contains(hint, StringComparison.OrdinalIgnoreCase)))
+        {
+            return DeviceKind.Speaker;
+        }
+
+        string[] headphoneHints =
+            ["headphone", "headset", "earbud", "earphone", "buds", "airpods", "freeclip", "耳机", "耳塞"];
+        if (headphoneHints.Any(hint => name.Contains(hint, StringComparison.OrdinalIgnoreCase)))
+        {
+            return DeviceKind.Headphones;
+        }
+
         if (category.Contains("Phone", StringComparison.OrdinalIgnoreCase))
         {
             return DeviceKind.Phone;
         }
 
-        if (!category.Contains("Audio", StringComparison.OrdinalIgnoreCase))
-        {
-            return DeviceKind.Other;
-        }
-
-        string[] speakerHints = ["speaker", "音箱", "soundbar", "xb", "srs", "charge"];
-        return speakerHints.Any(hint => name.Contains(hint, StringComparison.OrdinalIgnoreCase))
-            ? DeviceKind.Speaker
-            : DeviceKind.Headphones;
+        // 品类只报了 Audio 时按耳机处理，其余保持未知。
+        return category.Contains("Audio", StringComparison.OrdinalIgnoreCase)
+            ? DeviceKind.Headphones
+            : DeviceKind.Other;
     }
 
     private static string ResolveAddress(DeviceInformation endpoint)

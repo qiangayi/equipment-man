@@ -1,15 +1,21 @@
+using System.Drawing.Drawing2D;
+using EquipmentMan.App.Controls;
 using EquipmentMan.Core;
 using EquipmentMan.Windows;
 
 namespace EquipmentMan.App;
 
-/// <summary>点任务栏条弹出的面板：设备列表 + 连接/断开。</summary>
+/// <summary>点任务栏条弹出的面板：设备列表 + 连接/断开，全部自绘。</summary>
 internal sealed class DevicePanel : Form
 {
+    private const int HeaderHeight = 46;
+    private const int FooterHeight = 30;
+
     private readonly BluetoothDeviceService _service;
     private readonly FlowLayoutPanel _list;
-    private readonly Label _empty;
+    private readonly Label _footerLeft;
     private IReadOnlyList<DeviceSnapshot> _devices = [];
+    private bool _busy;
 
     public DevicePanel(BluetoothDeviceService service, Action openSettings)
     {
@@ -20,50 +26,31 @@ internal sealed class DevicePanel : Form
         StartPosition = FormStartPosition.Manual;
         TopMost = true;
         BackColor = Theme.Surface;
-        Size = new Size(380, 440);
+        ClientSize = new Size(380, 452);
         DoubleBuffered = true;
-        Padding = new Padding(1);
 
-        var header = new Panel { Dock = DockStyle.Top, Height = 46, BackColor = Theme.Surface };
-
-        var title = new Label
+        var header = new Panel { Dock = DockStyle.Top, Height = HeaderHeight, BackColor = Theme.Surface };
+        header.Controls.Add(new Label
         {
             Text = "蓝牙设备",
             ForeColor = Theme.Text,
-            Font = new Font("Microsoft YaHei UI", 11f, FontStyle.Bold),
+            Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold),
             AutoSize = true,
-            Location = new Point(16, 13),
-        };
+            Location = new Point(16, 15),
+        });
 
-        var settingsButton = new Button
-        {
-            Text = "设置",
-            FlatStyle = FlatStyle.Flat,
-            ForeColor = Theme.Text,
-            BackColor = Theme.Slot,
-            Size = new Size(58, 26),
-            Location = new Point(304, 10),
-            Cursor = Cursors.Hand,
-        };
-        settingsButton.FlatAppearance.BorderSize = 0;
-        settingsButton.Click += (_, _) =>
+        var refresh = new GlyphButton { Text = "\uE72C", Location = new Point(300, 10) };
+        refresh.Click += async (_, _) => await RefreshNowAsync();
+
+        var settings = new GlyphButton { Text = "\uE713", Location = new Point(332, 10) };
+        settings.Click += (_, _) =>
         {
             Hide();
             openSettings();
         };
 
-        header.Controls.Add(title);
-        header.Controls.Add(settingsButton);
-
-        _empty = new Label
-        {
-            Text = "还没有已配对的设备",
-            ForeColor = Theme.TextMuted,
-            AutoSize = false,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Dock = DockStyle.Fill,
-            Visible = false,
-        };
+        header.Controls.Add(refresh);
+        header.Controls.Add(settings);
 
         _list = new FlowLayoutPanel
         {
@@ -71,13 +58,32 @@ internal sealed class DevicePanel : Form
             AutoScroll = true,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
-            Padding = new Padding(12, 0, 12, 12),
+            Padding = new Padding(12, 0, 12, 6),
             BackColor = Theme.Surface,
         };
         _list.Resize += (_, _) => ResizeRows();
 
+        var footer = new Panel { Dock = DockStyle.Bottom, Height = FooterHeight, BackColor = Theme.Surface };
+        _footerLeft = new Label
+        {
+            ForeColor = Theme.TextMuted,
+            Font = new Font("Microsoft YaHei UI", 8f, GraphicsUnit.Pixel),
+            AutoSize = true,
+            Location = new Point(16, 8),
+        };
+        var footerRight = new Label
+        {
+            Text = "左键条带打开",
+            ForeColor = Theme.TextMuted,
+            Font = new Font("Microsoft YaHei UI", 8f, GraphicsUnit.Pixel),
+            AutoSize = true,
+            Location = new Point(262, 8),
+        };
+        footer.Controls.Add(_footerLeft);
+        footer.Controls.Add(footerRight);
+
         Controls.Add(_list);
-        Controls.Add(_empty);
+        Controls.Add(footer);
         Controls.Add(header);
 
         Deactivate += (_, _) => Hide();
@@ -85,8 +91,7 @@ internal sealed class DevicePanel : Form
 
     public void SetDevices(IReadOnlyList<DeviceSnapshot> devices)
     {
-        // 每 5 秒一次的轮询如果内容没变就不要再重建行，
-        // 否则「正在连接…」这类临时状态和按钮禁用都会被抹掉。
+        // 轮询内容没变就不重建，避免打断进行中的操作。
         if (DeviceList.IsSame(_devices, devices))
         {
             return;
@@ -119,108 +124,74 @@ internal sealed class DevicePanel : Form
 
         foreach (var device in _devices)
         {
-            _list.Controls.Add(BuildRow(device));
+            var row = new DeviceRow { Width = RowWidth(), Margin = new Padding(0, 0, 0, 6) };
+            row.SetDevice(device);
+            row.ActionInvoked += (_, _) => _ = RunActionAsync(device);
+            _list.Controls.Add(row);
         }
 
-        _empty.Visible = _devices.Count == 0;
-        _list.Visible = _devices.Count > 0;
+        _footerLeft.Text = _devices.Count > 0 ? $"共 {_devices.Count} 台设备" : "还没有已配对的设备";
         _list.ResumeLayout();
         ResizeRows();
     }
 
+    private int RowWidth() => Math.Max(240, _list.ClientSize.Width - _list.Padding.Horizontal - 2);
+
     private void ResizeRows()
     {
-        var width = _list.ClientSize.Width - _list.Padding.Horizontal - 2;
+        var width = RowWidth();
         foreach (Control control in _list.Controls)
         {
-            control.Width = Math.Max(200, width);
+            control.Width = width;
         }
     }
 
-    private Control BuildRow(DeviceSnapshot device)
+    private async Task RefreshNowAsync()
     {
-        var row = new Panel
-        {
-            Height = 66,
-            Width = 320,
-            BackColor = Theme.Slot,
-            Margin = new Padding(0, 0, 0, 8),
-        };
+        _footerLeft.Text = "正在刷新…";
+        await _service.RefreshAsync();
+        _footerLeft.Text = "已刷新";
+    }
 
-        var name = new Label
+    private async Task RunActionAsync(DeviceSnapshot device)
+    {
+        if (_busy)
         {
-            Text = device.Name,
-            ForeColor = Theme.Text,
-            Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
-            AutoEllipsis = true,
-            Bounds = new Rectangle(12, 10, 220, 22),
-        };
-
-        var status = new Label
-        {
-            Text = device.Transport == Transport.Hid
-                ? (device.BatteryPercent is { } percent ? $"2.4G · {percent}%" : "2.4G · 未读到电量")
-                : device.IsConnected ? $"已连接 · {device.BatteryText}" : "未连接",
-            ForeColor = device.IsConnected ? Theme.BatteryColor(device.BatteryPercent) : Theme.TextMuted,
-            Font = new Font("Microsoft YaHei UI", 8.5f),
-            AutoEllipsis = true,
-            Bounds = new Rectangle(12, 34, 220, 20),
-        };
-
-        var action = new Button
-        {
-            Text = device.IsConnected ? "断开" : "连接",
-            FlatStyle = FlatStyle.Flat,
-            BackColor = device.IsConnected ? Theme.SlotOffline : Theme.Slot,
-            ForeColor = Theme.Text,
-            Size = new Size(66, 30),
-            Location = new Point(row.Width - 78, 18),
-            Cursor = Cursors.Hand,
-        };
-        action.FlatAppearance.BorderColor = Color.FromArgb(70, 70, 70);
-        action.FlatAppearance.BorderSize = 1;
-
-        // 2.4G 设备只读电量，没有连接/断开这回事。
-        if (!device.CanControl)
-        {
-            action.Visible = false;
+            return;
         }
 
-        row.Resize += (_, _) =>
+        _busy = true;
+        try
         {
-            action.Left = row.Width - 78;
-            name.Width = row.Width - 100;
-            status.Width = row.Width - 100;
-        };
-
-        action.Click += async (_, _) =>
-        {
-            action.Enabled = false;
-            action.Text = "…";
             var current = _devices.FirstOrDefault(d => d.Address == device.Address) ?? device;
-            status.Text = current.IsConnected ? "正在断开…" : "正在连接…";
-            status.ForeColor = Theme.TextMuted;
+            _footerLeft.Text = current.IsConnected ? "正在断开…" : "正在连接…";
 
             var result = current.IsConnected
                 ? await _service.DisconnectAsync(current)
                 : await _service.ConnectAsync(current);
 
-            status.Text = result.Message;
-            status.ForeColor = result.Success ? Theme.Good : Theme.Critical;
+            _footerLeft.Text = result.Message;
             await _service.RefreshAsync();
-            action.Enabled = true;
-        };
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
-        row.Controls.Add(name);
-        row.Controls.Add(status);
-        row.Controls.Add(action);
-        return row;
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        using var path = Theme.Rounded(new Rectangle(0, 0, Width, Height), 14);
+        Region = new Region(path);
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using var pen = new Pen(Color.FromArgb(60, 60, 60));
-        e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Theme.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 14);
+        using var pen = new Pen(Color.FromArgb(26, 255, 255, 255));
+        e.Graphics.DrawPath(pen, path);
     }
 }

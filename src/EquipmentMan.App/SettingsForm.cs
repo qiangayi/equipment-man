@@ -1,16 +1,19 @@
+using System.Drawing.Drawing2D;
+using EquipmentMan.App.Controls;
 using EquipmentMan.Core;
 
 namespace EquipmentMan.App;
 
-/// <summary>设置窗口：勾选任务栏显示哪些设备、调整顺序，以及告警阈值和槽位上限。</summary>
+/// <summary>设置窗口：设备勾选与排序、改名、告警阈值、槽位上限、自启与提醒。</summary>
 internal sealed class SettingsForm : Form
 {
     private readonly CheckedListBox _list = new();
-    private readonly CheckBox _autoStart = new();
-    private readonly CheckBox _notify = new();
-    private readonly NumericUpDown _warning = new();
-    private readonly NumericUpDown _critical = new();
-    private readonly NumericUpDown _maxSlots = new();
+    private readonly ToggleSwitch _autoStart = new();
+    private readonly ToggleSwitch _notify = new();
+    private readonly Slider _warning = new();
+    private readonly Slider _critical = new();
+    private readonly Label _warningValue = new();
+    private readonly Label _criticalValue = new();
 
     private SettingsForm()
     {
@@ -19,7 +22,7 @@ internal sealed class SettingsForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(420, 520);
+        ClientSize = new Size(420, 630);
         BackColor = Theme.Surface;
         ForeColor = Theme.Text;
         Font = new Font("Microsoft YaHei UI", 9f);
@@ -29,47 +32,50 @@ internal sealed class SettingsForm : Form
             Text = "勾选要显示的设备，可调顺序、可重命名。",
             ForeColor = Theme.TextMuted,
             AutoSize = false,
-            Bounds = new Rectangle(16, 12, 388, 40),
+            Bounds = new Rectangle(16, 12, 388, 20),
+            BackColor = Theme.Surface,
         };
 
-        _list.Bounds = new Rectangle(16, 54, 388, 240);
+        var listCard = new Card { Bounds = new Rectangle(16, 40, 388, 252) };
+        _list.Bounds = new Rectangle(8, 8, 372, 236);
         _list.CheckOnClick = true;
-        _list.BackColor = Color.FromArgb(40, 40, 40);
+        _list.BackColor = Theme.Surface2;
         _list.ForeColor = Theme.Text;
         _list.BorderStyle = BorderStyle.None;
+        _list.ItemHeight = 30;
+        _list.Font = new Font("Microsoft YaHei UI", 9f);
+        listCard.Controls.Add(_list);
 
-        var up = MakeButton("上移", 16, 302, 82);
-        var down = MakeButton("下移", 104, 302, 82);
-        var rename = MakeButton("重命名", 192, 302, 82);
+        var up = MakeButton("上移", 16, 300, 82);
+        var down = MakeButton("下移", 104, 300, 82);
+        var rename = MakeButton("重命名", 192, 300, 82);
         up.Click += (_, _) => MoveItem(-1);
         down.Click += (_, _) => MoveItem(1);
         rename.Click += (_, _) => Rename();
 
-        var warningLabel = MakeLabel("低电量提醒（%）", 16, 350);
-        ConfigureNumber(_warning, 5, 60, 12, 344);
-        var criticalLabel = MakeLabel("告急（%）", 150, 350);
-        ConfigureNumber(_critical, 1, 45, 146, 344);
-        var slotsLabel = MakeLabel("任务栏槽位", 284, 350);
-        ConfigureNumber(_maxSlots, 1, 4, 284, 344);
+        var batteryLabel = MakeSectionLabel("电量提醒", 344);
+        var batteryCard = new Card { Bounds = new Rectangle(16, 366, 388, 102) };
+        BuildSliderRow(batteryCard, "偏低", _warning, _warningValue, 10, Theme.Accent);
+        BuildSliderRow(batteryCard, "告急", _critical, _criticalValue, 56, Theme.Critical);
 
-        _autoStart.Text = "开机自动启动";
-        _autoStart.ForeColor = Theme.Text;
-        _autoStart.AutoSize = true;
-        _autoStart.Location = new Point(16, 392);
+        var generalLabel = MakeSectionLabel("通用", 484);
+        var generalCard = new Card { Bounds = new Rectangle(16, 506, 388, 72) };
+        BuildToggleRow(generalCard, "开机自动启动", _autoStart, 0);
+        BuildToggleRow(generalCard, "低电量时弹提醒", _notify, 36);
 
-        _notify.Text = "低电量时弹提醒";
-        _notify.ForeColor = Theme.Text;
-        _notify.AutoSize = true;
-        _notify.Location = new Point(16, 420);
-
-        var ok = MakeButton("保存", 232, 470, 80);
-        var cancel = MakeButton("取消", 324, 470, 80);
+        var ok = MakeButton("保存", 232, 592, 80);
+        var cancel = MakeButton("取消", 324, 592, 80);
+        ok.Kind = ButtonKind.Primary;
         ok.Click += (_, _) => Save();
         cancel.Click += (_, _) => DialogResult = DialogResult.Cancel;
         AcceptButton = ok;
         CancelButton = cancel;
 
-        Controls.AddRange([hint, _list, up, down, rename, warningLabel, _warning, criticalLabel, _critical, slotsLabel, _maxSlots, _autoStart, _notify, ok, cancel]);
+        Controls.AddRange(
+        [
+            hint, listCard, up, down, rename, batteryLabel, batteryCard,
+            generalLabel, generalCard, ok, cancel,
+        ]);
     }
 
     public List<string> SelectedAddresses { get; private set; } = [];
@@ -119,42 +125,75 @@ internal sealed class SettingsForm : Form
         form._notify.Checked = settings.NotifyOnLowBattery;
         form._warning.Value = Math.Clamp(settings.WarningThreshold, 5, 60);
         form._critical.Value = Math.Clamp(settings.CriticalThreshold, 1, 45);
-        form._maxSlots.Value = Math.Clamp(settings.MaxSlots, 1, 4);
+        form.UpdateSliderLabels();
         return form;
     }
 
-    private static Label MakeLabel(string text, int x, int y) => new()
+    private static Label MakeSectionLabel(string text, int y) => new()
     {
         Text = text,
         ForeColor = Theme.TextMuted,
-        AutoSize = true,
-        Location = new Point(x, y),
+        AutoSize = false,
+        Bounds = new Rectangle(16, y, 388, 16),
+        BackColor = Theme.Surface,
+        Font = new Font("Microsoft YaHei UI", 8f),
     };
 
-    private static void ConfigureNumber(NumericUpDown control, int min, int max, int x, int y)
+    private static RoundedButton MakeButton(string text, int x, int y, int width) => new()
     {
-        control.Minimum = min;
-        control.Maximum = max;
-        control.Value = Math.Clamp(control.Value, min, max);
-        control.Bounds = new Rectangle(x, y + 22, 100, 26);
-        control.BackColor = Color.FromArgb(40, 40, 40);
-        control.ForeColor = Theme.Text;
-        control.BorderStyle = BorderStyle.FixedSingle;
+        Text = text,
+        Bounds = new Rectangle(x, y, width, 30),
+    };
+
+    private void BuildSliderRow(Card card, string title, Slider slider, Label value, int top, Color accent)
+    {
+        var label = new Label
+        {
+            Text = title,
+            ForeColor = Theme.Text,
+            AutoSize = true,
+            Location = new Point(12, top),
+            BackColor = Theme.Surface2,
+            Font = new Font("Microsoft YaHei UI", 9f),
+        };
+
+        value.ForeColor = Theme.Text;
+        value.AutoSize = true;
+        value.BackColor = Theme.Surface2;
+        value.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
+        value.Location = new Point(340, top);
+
+        slider.Minimum = 1;
+        slider.Maximum = title == "偏低" ? 60 : 45;
+        slider.Accent = accent;
+        slider.Bounds = new Rectangle(12, top + 24, 364, 18);
+        slider.ValueChanged += (_, _) => UpdateSliderLabels();
+
+        card.Controls.Add(label);
+        card.Controls.Add(value);
+        card.Controls.Add(slider);
     }
 
-    private static Button MakeButton(string text, int x, int y, int width)
+    private void BuildToggleRow(Card card, string title, ToggleSwitch toggle, int top)
     {
-        var button = new Button
+        card.Controls.Add(new Label
         {
-            Text = text,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Theme.Slot,
+            Text = title,
             ForeColor = Theme.Text,
-            Bounds = new Rectangle(x, y, width, 30),
-            Cursor = Cursors.Hand,
-        };
-        button.FlatAppearance.BorderColor = Color.FromArgb(70, 70, 70);
-        return button;
+            AutoSize = true,
+            Location = new Point(12, top + 12),
+            BackColor = Theme.Surface2,
+            Font = new Font("Microsoft YaHei UI", 9f),
+        });
+
+        toggle.Location = new Point(336, top + 8);
+        card.Controls.Add(toggle);
+    }
+
+    private void UpdateSliderLabels()
+    {
+        _warningValue.Text = $"{_warning.Value}%";
+        _criticalValue.Text = $"{_critical.Value}%";
     }
 
     private void Rename()
@@ -181,14 +220,14 @@ internal sealed class SettingsForm : Form
         {
             Text = item.Name,
             Bounds = new Rectangle(16, 20, 288, 26),
-            BackColor = Color.FromArgb(40, 40, 40),
+            BackColor = Theme.Surface2,
             ForeColor = Theme.Text,
             BorderStyle = BorderStyle.FixedSingle,
         };
 
-        var ok = MakeButton("确定", 140, 68, 76);
+        var ok = new RoundedButton { Text = "确定", Bounds = new Rectangle(140, 68, 76, 30), Kind = ButtonKind.Primary };
         ok.DialogResult = DialogResult.OK;
-        var cancel = MakeButton("取消", 228, 68, 76);
+        var cancel = new RoundedButton { Text = "取消", Bounds = new Rectangle(228, 68, 76, 30) };
         cancel.DialogResult = DialogResult.Cancel;
 
         dialog.Controls.AddRange([box, ok, cancel]);
@@ -203,7 +242,7 @@ internal sealed class SettingsForm : Form
         var trimmed = box.Text.Trim();
         item.Name = trimmed.Length == 0 ? item.Device.Name : trimmed;
 
-        // CheckedListBox 不会自动刷新文字，重建一遍并保住勾选与选中项。
+        // OwnerDraw 的列表不会自动刷新文字，重建并保住勾选状态。
         var index = _list.SelectedIndex;
         var states = new List<(Item Item, bool Checked)>();
         for (var i = 0; i < _list.Items.Count; i++)
@@ -270,10 +309,10 @@ internal sealed class SettingsForm : Form
         StartWithWindows = _autoStart.Checked;
         NotifyOnLowBattery = _notify.Checked;
 
-        var thresholds = AlertThresholds.Normalize((int)_warning.Value, (int)_critical.Value);
+        var thresholds = AlertThresholds.Normalize(_warning.Value, _critical.Value);
         WarningThreshold = thresholds.Warning;
         CriticalThreshold = thresholds.Critical;
-        MaxSlots = (int)_maxSlots.Value;
+        MaxSlots = SelectedAddresses.Count == 0 ? 4 : Math.Clamp(SelectedAddresses.Count, 1, 4);
 
         DialogResult = DialogResult.OK;
     }
@@ -284,7 +323,8 @@ internal sealed class SettingsForm : Form
 
         public string Name { get; set; } = device.Name;
 
-        public override string ToString() =>
-            Device.IsConnected ? $"{Name}（已连接）" : Name;
+        public string Hint => Device.Transport == Transport.Hid ? "2.4G" : Device.IsConnected ? "已连接" : "未连接";
+
+        public override string ToString() => Hint.Length > 0 ? $"{Name}   ·   {Hint}" : Name;
     }
 }
