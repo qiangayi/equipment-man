@@ -8,4 +8,7 @@
       <Platform Project="x64" />
     </Project>
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EquipmentMan.Core.Tests/EquipmentMan.Core.Tests.csproj" />
+  </Folder>
 </Solution>
