@@ -16,6 +16,20 @@ public sealed class AppSettings
     public int MaxSlots { get; set; } = 4;
 
     public bool StartWithWindows { get; set; }
+
+    /// <summary>设备地址 → 自定义名称。空则用系统名称。</summary>
+    public Dictionary<string, string> DeviceNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>取设备显示名：优先自定义名称。</summary>
+    public string DisplayName(string address, string fallback)
+    {
+        if (DeviceNames.TryGetValue(address, out var custom) && !string.IsNullOrWhiteSpace(custom))
+        {
+            return custom.Trim();
+        }
+
+        return fallback;
+    }
 }
 
 public sealed class SettingsStore

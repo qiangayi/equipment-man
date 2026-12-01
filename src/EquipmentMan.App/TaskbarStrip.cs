@@ -19,7 +19,7 @@ internal sealed class TaskbarStrip : Form
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
 
-    private const int SlotWidth = 72;
+    private const int SlotWidth = 104;
     private const int SlotGap = 6;
     private const int SlotPadding = 6;
     private const int AnchorOffset = 200;
@@ -199,14 +199,33 @@ internal sealed class TaskbarStrip : Form
 
         var dotSize = (int)(7 * scale);
         var color = device.IsConnected ? Theme.BatteryColor(device.BatteryPercent) : Theme.TextMuted;
+        var dotLeft = rect.Left + (int)(9 * scale);
         using var dot = new SolidBrush(color);
-        g.FillEllipse(dot, rect.Left + (int)(9 * scale), rect.Top + (rect.Height - dotSize) / 2, dotSize, dotSize);
+        g.FillEllipse(dot, dotLeft, rect.Top + (rect.Height - dotSize) / 2, dotSize, dotSize);
 
-        using var font = UiFont(9f * scale);
-        using var brush = new SolidBrush(device.IsConnected ? Theme.Text : Theme.TextMuted);
-        var text = device.BatteryText;
-        var size = g.MeasureString(text, font);
-        g.DrawString(text, font, brush, rect.Right - (int)(9 * scale) - size.Width, rect.Top + (rect.Height - size.Height) / 2);
+        using var font = UiFont(8.5f * scale);
+
+        // 右侧电量
+        var percent = device.BatteryText;
+        var percentSize = TextRenderer.MeasureText(g, percent, font, Size.Empty, TextFormatFlags.NoPadding);
+        var percentRect = new Rectangle(
+            rect.Right - (int)(9 * scale) - percentSize.Width, rect.Top, percentSize.Width, rect.Height);
+        TextRenderer.DrawText(g, percent, font, percentRect,
+            device.IsConnected ? Theme.Text : Theme.TextMuted,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+
+        // 中间是设备名，放不下就省略号
+        var nameLeft = dotLeft + dotSize + (int)(5 * scale);
+        var nameWidth = percentRect.Left - nameLeft - (int)(6 * scale);
+        if (nameWidth <= 6)
+        {
+            return;
+        }
+
+        var nameRect = new Rectangle(nameLeft, rect.Top, nameWidth, rect.Height);
+        TextRenderer.DrawText(g, device.Name, font, nameRect,
+            device.IsConnected ? Theme.Text : Theme.TextMuted,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
     private static Font UiFont(float size) => new("Microsoft YaHei UI", size, FontStyle.Regular, GraphicsUnit.Pixel);

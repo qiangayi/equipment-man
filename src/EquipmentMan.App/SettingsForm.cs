@@ -26,7 +26,7 @@ internal sealed class SettingsForm : Form
 
         var hint = new Label
         {
-            Text = "勾选要显示在任务栏的设备，用「上移 / 下移」调整顺序。",
+            Text = "勾选要显示的设备，可调顺序、可重命名。",
             ForeColor = Theme.TextMuted,
             AutoSize = false,
             Bounds = new Rectangle(16, 12, 388, 40),
@@ -38,10 +38,12 @@ internal sealed class SettingsForm : Form
         _list.ForeColor = Theme.Text;
         _list.BorderStyle = BorderStyle.None;
 
-        var up = MakeButton("上移", 16, 302, 88);
-        var down = MakeButton("下移", 112, 302, 88);
+        var up = MakeButton("上移", 16, 302, 82);
+        var down = MakeButton("下移", 104, 302, 82);
+        var rename = MakeButton("重命名", 192, 302, 82);
         up.Click += (_, _) => MoveItem(-1);
         down.Click += (_, _) => MoveItem(1);
+        rename.Click += (_, _) => Rename();
 
         var warningLabel = MakeLabel("低电量提醒（%）", 16, 350);
         ConfigureNumber(_warning, 5, 60, 12, 344);
@@ -67,7 +69,7 @@ internal sealed class SettingsForm : Form
         AcceptButton = ok;
         CancelButton = cancel;
 
-        Controls.AddRange([hint, _list, up, down, warningLabel, _warning, criticalLabel, _critical, slotsLabel, _maxSlots, _autoStart, _notify, ok, cancel]);
+        Controls.AddRange([hint, _list, up, down, rename, warningLabel, _warning, criticalLabel, _critical, slotsLabel, _maxSlots, _autoStart, _notify, ok, cancel]);
     }
 
     public List<string> SelectedAddresses { get; private set; } = [];
@@ -81,6 +83,8 @@ internal sealed class SettingsForm : Form
     public int CriticalThreshold { get; private set; } = 10;
 
     public int MaxSlots { get; private set; } = 4;
+
+    public Dictionary<string, string> DeviceNames { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public static SettingsForm Create(IReadOnlyList<DeviceSnapshot> devices, AppSettings settings)
     {
@@ -107,7 +111,8 @@ internal sealed class SettingsForm : Form
         foreach (var device in ordered)
         {
             var selected = settings.VisibleAddresses.Contains(device.Address, StringComparer.OrdinalIgnoreCase);
-            form._list.Items.Add(new Item(device), selected);
+            var item = new Item(device) { Name = settings.DisplayName(device.Address, device.Name) };
+            form._list.Items.Add(item, selected);
         }
 
         form._autoStart.Checked = settings.StartWithWindows;
@@ -152,6 +157,76 @@ internal sealed class SettingsForm : Form
         return button;
     }
 
+    private void Rename()
+    {
+        if (_list.SelectedItem is not Item item)
+        {
+            return;
+        }
+
+        using var dialog = new Form
+        {
+            Text = "重命名设备",
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(320, 118),
+            BackColor = Theme.Surface,
+            ForeColor = Theme.Text,
+            Font = Font,
+        };
+
+        var box = new TextBox
+        {
+            Text = item.Name,
+            Bounds = new Rectangle(16, 20, 288, 26),
+            BackColor = Color.FromArgb(40, 40, 40),
+            ForeColor = Theme.Text,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+
+        var ok = MakeButton("确定", 140, 68, 76);
+        ok.DialogResult = DialogResult.OK;
+        var cancel = MakeButton("取消", 228, 68, 76);
+        cancel.DialogResult = DialogResult.Cancel;
+
+        dialog.Controls.AddRange([box, ok, cancel]);
+        dialog.AcceptButton = ok;
+        dialog.CancelButton = cancel;
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        var trimmed = box.Text.Trim();
+        item.Name = trimmed.Length == 0 ? item.Device.Name : trimmed;
+
+        // CheckedListBox 不会自动刷新文字，重建一遍并保住勾选与选中项。
+        var index = _list.SelectedIndex;
+        var states = new List<(Item Item, bool Checked)>();
+        for (var i = 0; i < _list.Items.Count; i++)
+        {
+            if (_list.Items[i] is Item existing)
+            {
+                states.Add((existing, _list.GetItemChecked(i)));
+            }
+        }
+
+        _list.Items.Clear();
+        foreach (var (existing, isChecked) in states)
+        {
+            var added = _list.Items.Add(existing, isChecked);
+            _list.SetItemChecked(added, isChecked);
+        }
+
+        if (index >= 0 && index < _list.Items.Count)
+        {
+            _list.SelectedIndex = index;
+        }
+    }
+
     private void MoveItem(int delta)
     {
         var index = _list.SelectedIndex;
@@ -173,11 +248,22 @@ internal sealed class SettingsForm : Form
     private void Save()
     {
         SelectedAddresses = [];
+        DeviceNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < _list.Items.Count; i++)
         {
-            if (_list.GetItemChecked(i) && _list.Items[i] is Item item)
+            if (_list.Items[i] is not Item item)
+            {
+                continue;
+            }
+
+            if (_list.GetItemChecked(i))
             {
                 SelectedAddresses.Add(item.Device.Address);
+            }
+
+            if (!string.Equals(item.Name, item.Device.Name, StringComparison.Ordinal))
+            {
+                DeviceNames[item.Device.Address] = item.Name;
             }
         }
 
@@ -196,7 +282,9 @@ internal sealed class SettingsForm : Form
     {
         public DeviceSnapshot Device { get; } = device;
 
+        public string Name { get; set; } = device.Name;
+
         public override string ToString() =>
-            Device.IsConnected ? $"{Device.Name}（已连接）" : Device.Name;
+            Device.IsConnected ? $"{Name}（已连接）" : Name;
     }
 }

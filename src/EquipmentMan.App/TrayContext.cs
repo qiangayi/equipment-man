@@ -89,7 +89,10 @@ internal sealed class TrayContext : ApplicationContext
 
     private void ApplyDevices()
     {
-        _all = [.. _bluetooth, .. _hid];
+        // 自定义名称统一在这里覆盖一次，条带、面板、托盘提示、通知都跟着变。
+        _all = _bluetooth.Concat(_hid)
+            .Select(device => device with { Name = _settings.DisplayName(device.Address, device.Name) })
+            .ToList();
 
         if (_settings.VisibleAddresses.Count == 0)
         {
@@ -260,6 +263,7 @@ internal sealed class TrayContext : ApplicationContext
         _settings.CriticalThreshold = form.CriticalThreshold;
         _settings.MaxSlots = form.MaxSlots;
         _settings.NotifyOnLowBattery = form.NotifyOnLowBattery;
+        _settings.DeviceNames = form.DeviceNames;
         _store.Save(_settings);
         ApplyStartWithWindows(form.StartWithWindows);
         ApplyDevices();
