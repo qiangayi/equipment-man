@@ -2,11 +2,14 @@ using EquipmentMan.Core;
 
 namespace EquipmentMan.App;
 
-/// <summary>设置窗口：勾选要显示在任务栏的已配对设备，并调整顺序。</summary>
+/// <summary>设置窗口：勾选任务栏显示哪些设备、调整顺序，以及告警阈值和槽位上限。</summary>
 internal sealed class SettingsForm : Form
 {
     private readonly CheckedListBox _list = new();
     private readonly CheckBox _autoStart = new();
+    private readonly NumericUpDown _warning = new();
+    private readonly NumericUpDown _critical = new();
+    private readonly NumericUpDown _maxSlots = new();
 
     private SettingsForm()
     {
@@ -15,46 +18,61 @@ internal sealed class SettingsForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(420, 480);
+        ClientSize = new Size(420, 520);
         BackColor = Theme.Surface;
         ForeColor = Theme.Text;
         Font = new Font("Microsoft YaHei UI", 9f);
 
         var hint = new Label
         {
-            Text = "勾选要显示在任务栏的设备（最多 4 个），用「上移 / 下移」调整顺序。",
+            Text = "勾选要显示在任务栏的设备，用「上移 / 下移」调整顺序。",
             ForeColor = Theme.TextMuted,
             AutoSize = false,
-            Bounds = new Rectangle(16, 12, 388, 44),
+            Bounds = new Rectangle(16, 12, 388, 40),
         };
 
-        _list.Bounds = new Rectangle(16, 62, 388, 288);
+        _list.Bounds = new Rectangle(16, 54, 388, 240);
         _list.CheckOnClick = true;
         _list.BackColor = Color.FromArgb(40, 40, 40);
         _list.ForeColor = Theme.Text;
         _list.BorderStyle = BorderStyle.None;
 
-        var up = MakeButton("上移", 16, 366, 88);
-        var down = MakeButton("下移", 112, 366, 88);
+        var up = MakeButton("上移", 16, 302, 88);
+        var down = MakeButton("下移", 112, 302, 88);
         up.Click += (_, _) => MoveItem(-1);
         down.Click += (_, _) => MoveItem(1);
+
+        var warningLabel = MakeLabel("低电量提醒（%）", 16, 350);
+        ConfigureNumber(_warning, 5, 60, 12, 344);
+        var criticalLabel = MakeLabel("告急（%）", 150, 350);
+        ConfigureNumber(_critical, 1, 45, 146, 344);
+        var slotsLabel = MakeLabel("任务栏槽位", 284, 350);
+        ConfigureNumber(_maxSlots, 1, 4, 284, 344);
 
         _autoStart.Text = "开机自动启动";
         _autoStart.ForeColor = Theme.Text;
         _autoStart.AutoSize = true;
-        _autoStart.Location = new Point(16, 410);
+        _autoStart.Location = new Point(16, 392);
 
-        var ok = MakeButton("保存", 232, 440, 80);
-        var cancel = MakeButton("取消", 324, 440, 80);
+        var ok = MakeButton("保存", 232, 470, 80);
+        var cancel = MakeButton("取消", 324, 470, 80);
         ok.Click += (_, _) => Save();
         cancel.Click += (_, _) => DialogResult = DialogResult.Cancel;
+        AcceptButton = ok;
+        CancelButton = cancel;
 
-        Controls.AddRange([hint, _list, up, down, _autoStart, ok, cancel]);
+        Controls.AddRange([hint, _list, up, down, warningLabel, _warning, criticalLabel, _critical, slotsLabel, _maxSlots, _autoStart, ok, cancel]);
     }
 
     public List<string> SelectedAddresses { get; private set; } = [];
 
     public bool StartWithWindows { get; private set; }
+
+    public int WarningThreshold { get; private set; } = 20;
+
+    public int CriticalThreshold { get; private set; } = 10;
+
+    public int MaxSlots { get; private set; } = 4;
 
     public static SettingsForm Create(IReadOnlyList<DeviceSnapshot> devices, AppSettings settings)
     {
@@ -85,7 +103,29 @@ internal sealed class SettingsForm : Form
         }
 
         form._autoStart.Checked = settings.StartWithWindows;
+        form._warning.Value = Math.Clamp(settings.WarningThreshold, 5, 60);
+        form._critical.Value = Math.Clamp(settings.CriticalThreshold, 1, 45);
+        form._maxSlots.Value = Math.Clamp(settings.MaxSlots, 1, 4);
         return form;
+    }
+
+    private static Label MakeLabel(string text, int x, int y) => new()
+    {
+        Text = text,
+        ForeColor = Theme.TextMuted,
+        AutoSize = true,
+        Location = new Point(x, y),
+    };
+
+    private static void ConfigureNumber(NumericUpDown control, int min, int max, int x, int y)
+    {
+        control.Minimum = min;
+        control.Maximum = max;
+        control.Value = Math.Clamp(control.Value, min, max);
+        control.Bounds = new Rectangle(x, y + 22, 100, 26);
+        control.BackColor = Color.FromArgb(40, 40, 40);
+        control.ForeColor = Theme.Text;
+        control.BorderStyle = BorderStyle.FixedSingle;
     }
 
     private static Button MakeButton(string text, int x, int y, int width)
@@ -133,6 +173,12 @@ internal sealed class SettingsForm : Form
         }
 
         StartWithWindows = _autoStart.Checked;
+
+        var thresholds = AlertThresholds.Normalize((int)_warning.Value, (int)_critical.Value);
+        WarningThreshold = thresholds.Warning;
+        CriticalThreshold = thresholds.Critical;
+        MaxSlots = (int)_maxSlots.Value;
+
         DialogResult = DialogResult.OK;
     }
 

@@ -140,12 +140,12 @@ internal sealed class TrayContext : ApplicationContext
             return;
         }
 
+        var thresholds = new AlertThresholds(_settings.WarningThreshold, _settings.CriticalThreshold);
+
         foreach (var device in _all.Where(d => d.IsConnected && d.BatteryPercent is not null))
         {
             var percent = device.BatteryPercent!.Value;
-            var bucket = percent <= _settings.CriticalThreshold ? 2
-                : percent <= _settings.WarningThreshold ? 1
-                : 0;
+            var bucket = thresholds.Bucket(percent);
 
             _notified.TryGetValue(device.Address, out var previous);
             if (bucket > previous)
@@ -215,6 +215,9 @@ internal sealed class TrayContext : ApplicationContext
 
         _settings.VisibleAddresses = form.SelectedAddresses;
         _settings.StartWithWindows = form.StartWithWindows;
+        _settings.WarningThreshold = form.WarningThreshold;
+        _settings.CriticalThreshold = form.CriticalThreshold;
+        _settings.MaxSlots = form.MaxSlots;
         _store.Save(_settings);
         ApplyStartWithWindows(form.StartWithWindows);
         ApplyDevices();
