@@ -1,0 +1,261 @@
+using System.Text.RegularExpressions;
+using EquipmentMan.Core;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Enumeration;
+
+namespace EquipmentMan.Windows;
+
+/// <summary>
+/// 已配对蓝牙设备的枚举、电量读取与连接/断开。
+/// 电量取 DEVPKEY_Bluetooth_Battery（Windows 设置页显示的同一份数据），
+/// 只有已连接设备才有真实值，离线一律返回 null。
+/// </summary>
+public sealed class BluetoothDeviceService : IAsyncDisposable
+{
+    private const string BatteryKey = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
+    private const string NodeQuery = "System.Devices.DeviceInstanceId:~<\"BTH\"";
+
+    private static readonly string[] EndpointProperties =
+    [
+        "System.Devices.Aep.IsConnected",
+        "System.Devices.Aep.DeviceAddress",
+        "System.Devices.Aep.Category",
+    ];
+
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Lock _gate = new();
+    private IReadOnlyList<DeviceSnapshot> _devices = [];
+    private Task? _loop;
+
+    public event EventHandler<IReadOnlyList<DeviceSnapshot>>? DevicesChanged;
+
+    public IReadOnlyList<DeviceSnapshot> Devices
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _devices;
+            }
+        }
+    }
+
+    public void Start() => _loop ??= Task.Run(() => LoopAsync(_cts.Token));
+
+    private async Task LoopAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                await RefreshAsync();
+            }
+            catch
+            {
+                // 蓝牙服务偶尔会抽风，这一轮跳过即可。
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), token);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
+
+    public async Task RefreshAsync()
+    {
+        var endpoints = await DeviceInformation.FindAllAsync(
+            BluetoothDevice.GetDeviceSelectorFromPairingState(true),
+            EndpointProperties,
+            DeviceInformationKind.AssociationEndpoint);
+
+        var nodes = await DeviceInformation.FindAllAsync(NodeQuery, [BatteryKey], DeviceInformationKind.Device);
+
+        var battery = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var node in nodes)
+        {
+            var address = Last12(node.Id);
+            if (address.Length == 0 || !node.Properties.TryGetValue(BatteryKey, out var raw))
+            {
+                continue;
+            }
+
+            var level = raw switch
+            {
+                byte b when b <= 100 => (int?)b,
+                int i when i is >= 0 and <= 100 => i,
+                _ => null,
+            };
+
+            if (level is { } value)
+            {
+                battery[address] = value;
+            }
+        }
+
+        var list = new List<DeviceSnapshot>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var endpoint in endpoints)
+        {
+            var address = ResolveAddress(endpoint);
+            if (address.Length != 12 || !seen.Add(address))
+            {
+                continue;
+            }
+
+            var connected = endpoint.Properties.TryGetValue("System.Devices.Aep.IsConnected", out var rawConnected)
+                && rawConnected is true;
+            var category = endpoint.Properties.TryGetValue("System.Devices.Aep.Category", out var rawCategory)
+                ? rawCategory as string ?? string.Empty
+                : string.Empty;
+
+            int? level = connected && battery.TryGetValue(address, out var value) ? value : null;
+
+            list.Add(new DeviceSnapshot(address, endpoint.Name, InferKind(category, endpoint.Name), connected, level));
+        }
+
+        list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+
+        lock (_gate)
+        {
+            _devices = list;
+        }
+
+        DevicesChanged?.Invoke(this, list);
+    }
+
+    public Task<OperationResult> ConnectAsync(DeviceSnapshot device) =>
+        Task.Run(() => Switch(device.Address, connect: true));
+
+    public Task<OperationResult> DisconnectAsync(DeviceSnapshot device) =>
+        Task.Run(() => Switch(device.Address, connect: false));
+
+    private static OperationResult Switch(string address, bool connect)
+    {
+        if (!ulong.TryParse(address, System.Globalization.NumberStyles.HexNumber, null, out var parsed))
+        {
+            return OperationResult.Fail("设备地址无效");
+        }
+
+        var radio = BthNative.OpenRadio();
+        if (radio == 0)
+        {
+            return OperationResult.Fail("没有找到蓝牙适配器");
+        }
+
+        try
+        {
+            if (!BthNative.TryFindDevice(radio, parsed, out var info))
+            {
+                return OperationResult.Fail("系统里找不到这个已配对设备");
+            }
+
+            var (_, services) = BthNative.EnumerateServices(radio, ref info);
+
+            var failed = 0;
+            foreach (var item in services)
+            {
+                var service = item;
+                var rc = BthNative.BluetoothSetServiceState(radio, ref info, ref service, BthNative.ServiceDisable);
+                if (rc != 0)
+                {
+                    failed++;
+                }
+            }
+
+            if (!connect)
+            {
+                return failed == 0
+                    ? OperationResult.Ok("已断开")
+                    : OperationResult.Fail($"断开时有 {failed} 个服务返回错误");
+            }
+
+            Thread.Sleep(300);
+
+            Guid[] targets = [BthNative.A2dpSink, BthNative.Avrcp, BthNative.Handsfree];
+            foreach (var target in targets)
+            {
+                var service = target;
+                var rc = BthNative.BluetoothSetServiceState(radio, ref info, ref service, BthNative.ServiceEnable);
+                if (rc != 0)
+                {
+                    failed++;
+                }
+            }
+
+            return failed == 0
+                ? OperationResult.Ok("已发起连接")
+                : OperationResult.Fail($"连接时有 {failed} 个服务返回错误");
+        }
+        catch (Exception ex)
+        {
+            return OperationResult.Fail(ex.Message);
+        }
+        finally
+        {
+            BthNative.CloseHandle(radio);
+        }
+    }
+
+    private static DeviceKind InferKind(string category, string name)
+    {
+        if (category.Contains("Phone", StringComparison.OrdinalIgnoreCase))
+        {
+            return DeviceKind.Phone;
+        }
+
+        if (!category.Contains("Audio", StringComparison.OrdinalIgnoreCase))
+        {
+            return DeviceKind.Other;
+        }
+
+        string[] speakerHints = ["speaker", "音箱", "soundbar", "xb", "srs", "charge"];
+        return speakerHints.Any(hint => name.Contains(hint, StringComparison.OrdinalIgnoreCase))
+            ? DeviceKind.Speaker
+            : DeviceKind.Headphones;
+    }
+
+    private static string ResolveAddress(DeviceInformation endpoint)
+    {
+        if (endpoint.Properties.TryGetValue("System.Devices.Aep.DeviceAddress", out var raw)
+            && raw is string text)
+        {
+            var hex = new string(text.Where(Uri.IsHexDigit).ToArray());
+            if (hex.Length == 12)
+            {
+                return hex.ToUpperInvariant();
+            }
+        }
+
+        return Last12(endpoint.Id);
+    }
+
+    private static string Last12(string value)
+    {
+        var matches = Regex.Matches(value.ToUpperInvariant(), "[0-9A-F]{12}");
+        return matches.Count > 0 ? matches[^1].Value : string.Empty;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _cts.CancelAsync();
+        if (_loop is not null)
+        {
+            try
+            {
+                await _loop;
+            }
+            catch
+            {
+                // 忽略退出时的取消异常。
+            }
+        }
+
+        _cts.Dispose();
+    }
+}

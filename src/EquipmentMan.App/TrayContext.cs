@@ -1,0 +1,222 @@
+using System.Drawing.Drawing2D;
+using EquipmentMan.Core;
+using EquipmentMan.Windows;
+using Microsoft.Win32;
+
+namespace EquipmentMan.App;
+
+/// <summary>托盘 + 任务栏条的宿主，负责把设备服务和界面串起来。</summary>
+internal sealed class TrayContext : ApplicationContext
+{
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunValue = "EquipmentMan";
+
+    private readonly BluetoothDeviceService _service;
+    private readonly SettingsStore _store;
+    private readonly AppSettings _settings;
+    private readonly TaskbarStrip _strip;
+    private readonly NotifyIcon _tray;
+    private readonly SynchronizationContext _ui;
+
+    private DevicePanel? _panel;
+    private IReadOnlyList<DeviceSnapshot> _all = [];
+    private bool _pendingSettings;
+    private bool _pendingPanel;
+
+    public TrayContext(BluetoothDeviceService service, SettingsStore store, AppSettings settings)
+    {
+        _service = service;
+        _store = store;
+        _settings = settings;
+        _ui = new WindowsFormsSynchronizationContext();
+
+        var args = Environment.GetCommandLineArgs();
+        _pendingSettings = args.Contains("--settings", StringComparer.OrdinalIgnoreCase);
+        _pendingPanel = args.Contains("--panel", StringComparer.OrdinalIgnoreCase);
+
+        _strip = new TaskbarStrip(OpenPanel, OpenSettings, ExitApp);
+        _strip.Show();
+
+        _tray = new NotifyIcon
+        {
+            Icon = AppIcon.Create(),
+            Text = "设备面板 · 蓝牙",
+            Visible = true,
+            ContextMenuStrip = BuildMenu(),
+        };
+        _tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                OpenPanel();
+            }
+        };
+
+        _service.DevicesChanged += OnDevicesChanged;
+        _service.Start();
+    }
+
+    private ContextMenuStrip BuildMenu()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("打开面板", null, (_, _) => OpenPanel());
+        menu.Items.Add("设置", null, (_, _) => OpenSettings());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("退出", null, (_, _) => ExitApp());
+        return menu;
+    }
+
+    private void OnDevicesChanged(object? sender, IReadOnlyList<DeviceSnapshot> devices)
+    {
+        _all = devices;
+        if (_strip.IsHandleCreated)
+        {
+            _strip.BeginInvoke(ApplyDevices);
+        }
+    }
+
+    private void ApplyDevices()
+    {
+        if (_settings.VisibleAddresses.Count == 0)
+        {
+            SeedDefaultSelection();
+        }
+
+        _strip.SetDevices(VisibleDevices());
+        _panel?.SetDevices(_all);
+
+        if (_pendingSettings)
+        {
+            _pendingSettings = false;
+            BeginInvoke(OpenSettings);
+        }
+        else if (_pendingPanel)
+        {
+            _pendingPanel = false;
+            BeginInvoke(OpenPanel);
+        }
+    }
+
+    private void BeginInvoke(Action action) => _strip.BeginInvoke(action);
+
+    /// <summary>首次运行：默认把当前已连接的设备放上任务栏。</summary>
+    private void SeedDefaultSelection()
+    {
+        var connected = _all.Where(d => d.IsConnected).Take(_settings.MaxSlots).Select(d => d.Address).ToList();
+        if (connected.Count == 0)
+        {
+            return;
+        }
+
+        _settings.VisibleAddresses = connected;
+        _store.Save(_settings);
+    }
+
+    private IReadOnlyList<DeviceSnapshot> VisibleDevices()
+    {
+        var map = _all.ToDictionary(d => d.Address, StringComparer.OrdinalIgnoreCase);
+        var result = new List<DeviceSnapshot>();
+        foreach (var address in _settings.VisibleAddresses)
+        {
+            if (result.Count >= _settings.MaxSlots)
+            {
+                break;
+            }
+
+            if (map.TryGetValue(address, out var device))
+            {
+                result.Add(device);
+            }
+        }
+
+        return result;
+    }
+
+    private void OpenPanel()
+    {
+        _panel ??= new DevicePanel(_service, OpenSettings);
+        _panel.SetDevices(_all);
+
+        var anchor = _strip.RectangleToScreen(_strip.ClientRectangle);
+        _panel.ShowNear(anchor);
+    }
+
+    private void OpenSettings()
+    {
+        _panel?.Hide();
+
+        using var form = SettingsForm.Create(_all, _settings);
+        if (form.ShowDialog() != DialogResult.OK)
+        {
+            return;
+        }
+
+        _settings.VisibleAddresses = form.SelectedAddresses;
+        _settings.StartWithWindows = form.StartWithWindows;
+        _store.Save(_settings);
+        ApplyStartWithWindows(form.StartWithWindows);
+        ApplyDevices();
+    }
+
+    private static void ApplyStartWithWindows(bool enabled)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            if (key is null)
+            {
+                return;
+            }
+
+            if (enabled)
+            {
+                key.SetValue(RunValue, $"\"{Environment.ProcessPath}\"");
+            }
+            else
+            {
+                key.DeleteValue(RunValue, throwOnMissingValue: false);
+            }
+        }
+        catch
+        {
+            // 写注册表失败不影响主流程。
+        }
+    }
+
+    private void ExitApp()
+    {
+        _tray.Visible = false;
+        ExitThread();
+    }
+
+    protected override void ExitThreadCore()
+    {
+        _tray.Visible = false;
+        _tray.Dispose();
+        _panel?.Dispose();
+        _service.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        base.ExitThreadCore();
+    }
+}
+
+internal static class AppIcon
+{
+    public static Icon Create()
+    {
+        using var bitmap = new Bitmap(64, 64);
+        using var g = Graphics.FromImage(bitmap);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(Color.Transparent);
+
+        using var background = new SolidBrush(Color.FromArgb(30, 30, 30));
+        g.FillEllipse(background, 2, 2, 60, 60);
+
+        using var ring = new Pen(Color.FromArgb(96, 205, 255), 5f);
+        g.DrawArc(ring, 10, 10, 44, 44, -60, 300);
+
+        using var font = new Font("Segoe UI", 22f, FontStyle.Bold, GraphicsUnit.Pixel);
+        g.DrawString("B", font, Brushes.White, 22, 18);
+
+        return Icon.FromHandle(bitmap.GetHicon());
+    }
+}

@@ -1,0 +1,258 @@
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using EquipmentMan.Core;
+
+namespace EquipmentMan.App;
+
+/// <summary>
+/// 任务栏条：作为 Shell_TrayWnd 的子窗口贴在任务栏上。
+/// WS_EX_LAYERED 必须在 CreateParams 里声明，否则 Windows 11 的 XAML 任务栏会把它整块盖住。
+/// </summary>
+internal sealed class TaskbarStrip : Form
+{
+    private const int GwlStyle = -16;
+    private const int WsChild = 0x40000000;
+    private const int WsVisible = 0x10000000;
+    private const int WsClipSiblings = 0x04000000;
+    private const int WsExLayered = 0x00080000;
+    private const uint LwaAlpha = 0x00000002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+
+    private const int SlotWidth = 72;
+    private const int SlotGap = 6;
+    private const int SlotPadding = 6;
+    private const int AnchorOffset = 200;
+
+    private readonly Action _openPanel;
+    private readonly Action _openSettings;
+    private readonly Action _exit;
+    private readonly System.Windows.Forms.Timer _guard = new() { Interval = 2000 };
+
+    private IReadOnlyList<DeviceSnapshot> _devices = [];
+    private nint _taskbar;
+    private int _createdMessage;
+
+    public TaskbarStrip(Action openPanel, Action openSettings, Action exit)
+    {
+        _openPanel = openPanel;
+        _openSettings = openSettings;
+        _exit = exit;
+
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Theme.Surface;
+        DoubleBuffered = true;
+        Text = "设备面板";
+        ContextMenuStrip = BuildMenu();
+
+        _guard.Tick += (_, _) => EnsureAttached();
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= WsExLayered;
+            return cp;
+        }
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        SetLayeredWindowAttributes(Handle, 0, 255, LwaAlpha);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        _createdMessage = RegisterWindowMessage("TaskbarCreated");
+        Attach();
+        _guard.Start();
+    }
+
+    public void SetDevices(IReadOnlyList<DeviceSnapshot> devices)
+    {
+        _devices = devices;
+        Reposition();
+        Invalidate();
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (_createdMessage != 0 && m.Msg == _createdMessage)
+        {
+            BeginInvoke(Attach);
+        }
+
+        base.WndProc(ref m);
+    }
+
+    private ContextMenuStrip BuildMenu()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("打开面板", null, (_, _) => _openPanel());
+        menu.Items.Add("设置", null, (_, _) => _openSettings());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("退出", null, (_, _) => _exit());
+        return menu;
+    }
+
+    private void EnsureAttached()
+    {
+        if (_taskbar == 0 || !IsWindow(_taskbar) || GetParent(Handle) != _taskbar)
+        {
+            Attach();
+        }
+    }
+
+    private void Attach()
+    {
+        _taskbar = FindWindow("Shell_TrayWnd", null);
+        if (_taskbar == 0)
+        {
+            return;
+        }
+
+        if (GetParent(Handle) == _taskbar)
+        {
+            Reposition();
+            return;
+        }
+
+        SetParent(Handle, _taskbar);
+
+        var style = GetWindowLongPtr(Handle, GwlStyle).ToInt64();
+        style |= WsChild | WsVisible | WsClipSiblings;
+        style &= ~unchecked((long)0x80000000);
+        SetWindowLongPtr(Handle, GwlStyle, new nint(style));
+
+        Reposition();
+    }
+
+    private void Reposition()
+    {
+        if (_taskbar == 0)
+        {
+            return;
+        }
+
+        GetWindowRect(_taskbar, out var bar);
+        var dpi = GetDpiForWindow(_taskbar);
+        var scale = dpi <= 0 ? 1.0 : dpi / 96.0;
+
+        var count = Math.Max(1, _devices.Count);
+        var width = (int)Math.Round((SlotPadding * 2 + count * SlotWidth + (count - 1) * SlotGap) * scale);
+        var height = Math.Max(24, bar.Bottom - bar.Top - (int)Math.Round(10 * scale));
+
+        var x = bar.Left + (int)Math.Round(AnchorOffset * scale);
+        var y = bar.Top + (bar.Bottom - bar.Top - height) / 2;
+
+        SetWindowPos(Handle, 0, x - bar.Left, y - bar.Top, width, height, SwpNoZOrder | SwpNoActivate);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(BackColor);
+
+        var scale = DeviceDpi / 96f;
+        var slotWidth = (int)(SlotWidth * scale);
+        var slotHeight = ClientSize.Height - (int)(8 * scale);
+        var gap = (int)(SlotGap * scale);
+        var left = (int)(SlotPadding * scale);
+
+        if (_devices.Count == 0)
+        {
+            using var font = UiFont(9f * scale);
+            using var brush = new SolidBrush(Theme.TextMuted);
+            var text = "设备面板";
+            var size = g.MeasureString(text, font);
+            g.DrawString(text, font, brush, (ClientSize.Width - size.Width) / 2, (ClientSize.Height - size.Height) / 2);
+            return;
+        }
+
+        for (var i = 0; i < _devices.Count; i++)
+        {
+            var device = _devices[i];
+            var rect = new Rectangle(left + i * (slotWidth + gap), (int)(4 * scale), slotWidth, slotHeight);
+            DrawSlot(g, rect, device, scale);
+        }
+    }
+
+    private void DrawSlot(Graphics g, Rectangle rect, DeviceSnapshot device, float scale)
+    {
+        using var path = Theme.Rounded(rect, (int)(7 * scale));
+        using var fill = new SolidBrush(device.IsConnected ? Theme.Slot : Theme.SlotOffline);
+        g.FillPath(fill, path);
+
+        var dotSize = (int)(7 * scale);
+        var color = device.IsConnected ? Theme.BatteryColor(device.BatteryPercent) : Theme.TextMuted;
+        using var dot = new SolidBrush(color);
+        g.FillEllipse(dot, rect.Left + (int)(9 * scale), rect.Top + (rect.Height - dotSize) / 2, dotSize, dotSize);
+
+        using var font = UiFont(9f * scale);
+        using var brush = new SolidBrush(device.IsConnected ? Theme.Text : Theme.TextMuted);
+        var text = device.BatteryText;
+        var size = g.MeasureString(text, font);
+        g.DrawString(text, font, brush, rect.Right - (int)(9 * scale) - size.Width, rect.Top + (rect.Height - size.Height) / 2);
+    }
+
+    private static Font UiFont(float size) => new("Microsoft YaHei UI", size, FontStyle.Regular, GraphicsUnit.Pixel);
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (e.Button == MouseButtons.Left)
+        {
+            _openPanel();
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindow(string? className, string? windowName);
+
+    [DllImport("user32.dll")]
+    private static extern nint SetParent(nint child, nint newParent);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetParent(nint child);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(nint hWnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern nint SetWindowLongPtr(nint hWnd, int index, nint value);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(nint hWnd, nint after, int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(nint hWnd, out Rect rect);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(nint hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegisterWindowMessage(string message);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetLayeredWindowAttributes(nint hWnd, uint colorKey, byte alpha, uint flags);
+}
