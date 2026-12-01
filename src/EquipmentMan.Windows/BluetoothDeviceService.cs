@@ -69,8 +69,14 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
 
     public async Task RefreshAsync()
     {
-        var endpoints = await DeviceInformation.FindAllAsync(
+        var classicEndpoints = await DeviceInformation.FindAllAsync(
             BluetoothDevice.GetDeviceSelectorFromPairingState(true),
+            EndpointProperties,
+            DeviceInformationKind.AssociationEndpoint);
+
+        // BLE 设备单独枚举：只有它们才可能暴露多个电池服务。
+        var lowEnergyEndpoints = await DeviceInformation.FindAllAsync(
+            BluetoothLEDevice.GetDeviceSelectorFromPairingState(true),
             EndpointProperties,
             DeviceInformationKind.AssociationEndpoint);
 
@@ -98,28 +104,54 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
             }
         }
 
-        var list = new List<DeviceSnapshot>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // 同一台设备可能同时有经典和 BLE 两个端点，按地址合并：
+        // 优先保留已连接的，其次是经典（音频）那条。
+        var map = new Dictionary<string, DeviceSnapshot>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var endpoint in endpoints)
+        void Collect(IEnumerable<DeviceInformation> endpoints, bool lowEnergy)
         {
-            var address = ResolveAddress(endpoint);
-            if (address.Length != 12 || !seen.Add(address))
+            foreach (var endpoint in endpoints)
             {
-                continue;
+                var address = ResolveAddress(endpoint);
+                if (address.Length != 12)
+                {
+                    continue;
+                }
+
+                var connected = endpoint.Properties.TryGetValue("System.Devices.Aep.IsConnected", out var rawConnected)
+                    && rawConnected is true;
+                var category = endpoint.Properties.TryGetValue("System.Devices.Aep.Category", out var rawCategory)
+                    ? rawCategory as string ?? string.Empty
+                    : string.Empty;
+
+                int? level = connected && battery.TryGetValue(address, out var value) ? value : null;
+
+                var snapshot = new DeviceSnapshot(address, endpoint.Name, InferKind(category, endpoint.Name), connected, level)
+                {
+                    IsLowEnergy = lowEnergy,
+                };
+
+                if (!map.TryGetValue(address, out var existing))
+                {
+                    map[address] = snapshot;
+                    continue;
+                }
+
+                if (!existing.IsConnected && snapshot.IsConnected)
+                {
+                    map[address] = snapshot;
+                }
+                else if (existing.IsConnected == snapshot.IsConnected && existing.IsLowEnergy && !lowEnergy)
+                {
+                    map[address] = snapshot;
+                }
             }
-
-            var connected = endpoint.Properties.TryGetValue("System.Devices.Aep.IsConnected", out var rawConnected)
-                && rawConnected is true;
-            var category = endpoint.Properties.TryGetValue("System.Devices.Aep.Category", out var rawCategory)
-                ? rawCategory as string ?? string.Empty
-                : string.Empty;
-
-            int? level = connected && battery.TryGetValue(address, out var value) ? value : null;
-
-            list.Add(new DeviceSnapshot(address, endpoint.Name, InferKind(category, endpoint.Name), connected, level));
         }
 
+        Collect(classicEndpoints, lowEnergy: false);
+        Collect(lowEnergyEndpoints, lowEnergy: true);
+
+        var list = map.Values.ToList();
         list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
 
         lock (_gate)

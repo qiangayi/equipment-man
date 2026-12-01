@@ -14,6 +14,9 @@ internal sealed class TrayContext : ApplicationContext
 
     private readonly BluetoothDeviceService _service;
     private readonly LogitechBatteryService _logitech = new();
+    private readonly BleBatteryService _bleBattery = new();
+    private readonly System.Threading.Timer _bleTimer;
+    private readonly Dictionary<string, IReadOnlyList<BatteryComponent>> _components = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Threading.Timer _hidTimer;
     private readonly EventWaitHandle _activate;
     private readonly SettingsStore _store;
@@ -71,6 +74,8 @@ internal sealed class TrayContext : ApplicationContext
 
         // 2.4G 设备走 HID++，一次查询要遍历接收器的多个槽位，放后台线程每 30 秒跑一次。
         _hidTimer = new System.Threading.Timer(_ => RefreshHid(), null, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(30));
+
+        _bleTimer = new System.Threading.Timer(_ => RefreshBleComponents(), null, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(30));
 
         new Thread(WatchActivation) { IsBackground = true, Name = "ActivationWatcher" }.Start();
 
@@ -136,6 +141,7 @@ internal sealed class TrayContext : ApplicationContext
             {
                 Name = _settings.DisplayName(device.Address, device.Name),
                 Busy = _connecting.Contains(device.Address),
+                Components = _components.TryGetValue(device.Address, out var parts) ? parts : [],
             })
             .ToList();
 
@@ -197,6 +203,54 @@ internal sealed class TrayContext : ApplicationContext
         catch
         {
             // 托盘提示写不进去不影响功能。
+        }
+    }
+
+    private void RefreshBleComponents()
+    {
+        try
+        {
+            var targets = _all.Where(d => d.IsLowEnergy && d.IsConnected).Select(d => d.Address).ToList();
+            if (targets.Count == 0)
+            {
+                if (_components.Count > 0)
+                {
+                    _components.Clear();
+                    _ui.Post(_ => ApplyDevices(), null);
+                }
+
+                return;
+            }
+
+            var changed = false;
+            foreach (var address in targets)
+            {
+                var parts = _bleBattery.ReadAsync(address).GetAwaiter().GetResult();
+                if (parts.Count > 1)
+                {
+                    _components[address] = parts;
+                    changed = true;
+                }
+                else if (_components.Remove(address))
+                {
+                    changed = true;
+                }
+            }
+
+            foreach (var stale in _components.Keys.Where(k => !targets.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList())
+            {
+                _components.Remove(stale);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                _ui.Post(_ => ApplyDevices(), null);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"BLE 分部件电量刷新失败: {ex.Message}");
         }
     }
 
@@ -370,6 +424,7 @@ internal sealed class TrayContext : ApplicationContext
     protected override void ExitThreadCore()
     {
         _hidTimer.Dispose();
+        _bleTimer.Dispose();
 
         // 这里绝对不能同步等待异步释放：DisposeAsync 会捕获 UI 同步上下文，
         // 而 UI 线程正被 GetResult 阻塞，await 永远回不来，进程就挂住了。

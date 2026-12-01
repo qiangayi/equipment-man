@@ -133,6 +133,9 @@ internal sealed class SettingsForm : Form
             form._rows.Controls.Add(row);
         }
 
+        form._rows.HandleCreated += (_, _) => Theme.ApplyScrollbarTheme(form._rows);
+        form._rows.Resize += (_, _) => Theme.ApplyScrollbarTheme(form._rows);
+
         form._autoStart.Checked = settings.StartWithWindows;
         form._notify.Checked = settings.NotifyOnLowBattery;
         form._offset.Value = Math.Clamp(settings.StripOffset, 0, 600);

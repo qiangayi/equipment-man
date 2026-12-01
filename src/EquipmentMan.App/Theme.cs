@@ -95,6 +95,42 @@ internal static class Theme
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(nint hWnd, string? subAppName, string? subIdList);
 
+    /// <summary>滚动条是容器的子窗口，必须逐个找出来换主题，只给容器设置没用。</summary>
+    public static void ApplyScrollbarTheme(Control control)
+    {
+        if (!control.IsHandleCreated)
+        {
+            return;
+        }
+
+        try
+        {
+            EnumChildWindows(control.Handle, (handle, _) =>
+            {
+                var name = new System.Text.StringBuilder(64);
+                GetClassName(handle, name, name.Capacity);
+                if (name.ToString().Contains("ScrollBar", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetWindowTheme(handle, "DarkMode_Explorer", null);
+                }
+
+                return true;
+            }, 0);
+        }
+        catch
+        {
+            // 主题失败不影响功能。
+        }
+    }
+
+    private delegate bool EnumChildProc(nint handle, nint param);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(nint parent, EnumChildProc callback, nint param);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(nint hWnd, System.Text.StringBuilder name, int count);
+
     public static void EnableDoubleBuffer(Control control)
     {
         typeof(Control)

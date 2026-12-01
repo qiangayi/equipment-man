@@ -142,6 +142,17 @@ internal sealed class DeviceRow : Control
             return;
         }
 
+        if (Device.HasComponents)
+        {
+            // 分部件电量：左耳 / 右耳 / 充电盒（没有厂商协议时按序号标注）。
+            var parts = Device.Components.Select(c => $"{c.Label} {(c.Percent is { } value ? value + "%" : "—")}");
+            var joined = string.Join(" · ", parts);
+            var width = Width - x - (int)(16 * scale);
+            TextRenderer.DrawText(g, joined, font, new Rectangle(x, origin.Y, Math.Max(40, width), (int)(16 * scale)),
+                Theme.TextMuted, TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            return;
+        }
+
         var text = Device.IsConnected ? $"已连接 · {Device.BatteryText}" : "未连接";
         TextRenderer.DrawText(g, text, font, new Point(x, origin.Y), color, TextFormatFlags.NoPrefix);
     }

@@ -136,6 +136,8 @@ internal sealed class DevicePanel : Form
         _footerLeft.Text = _devices.Count > 0 ? $"共 {_devices.Count} 台设备" : "还没有已配对的设备";
         _list.ResumeLayout();
         ResizeRows();
+        Theme.UseDarkScrollbars(_list);
+        Theme.ApplyScrollbarTheme(_list);
     }
 
     private int RowWidth() => Math.Max(240, _list.ClientSize.Width - _list.Padding.Horizontal - 2);
