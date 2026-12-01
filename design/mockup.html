@@ -44,6 +44,7 @@
   }
 
   .stage { display: flex; gap: 44px; align-items: flex-start; }
+  .column { display: flex; flex-direction: column; align-items: center; }
 
   .caption {
     text-align: center;
@@ -189,8 +190,6 @@
   .row:last-child { border-bottom: 0; }
   .row:hover { background: rgba(255, 255, 255, .03); }
 
-  .handle { color: #5b5b63; font-size: 13px; letter-spacing: 1px; cursor: grab; }
-
   .check {
     width: 16px; height: 16px;
     border-radius: 4px;
@@ -203,13 +202,11 @@
   .row .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .hint { font-size: 11px; color: var(--muted); }
 
-  .arrows { display: flex; gap: 2px; }
-  .arrow {
-    width: 20px; height: 20px; border-radius: 5px;
-    display: grid; place-items: center;
-    color: var(--muted); background: transparent; border: 0; cursor: pointer;
-  }
-  .arrow:hover { background: rgba(255, 255, 255, .08); color: var(--text); }
+  .edit-mark { color: #6f6f78; font-size: 11px; opacity: 0; transition: .15s; }
+  .row:hover .edit-mark { opacity: 1; }
+
+  .row-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .row-actions .btn { flex: 1; padding: 6px 0; text-align: center; }
 
   .slider-row { padding: 12px; display: flex; flex-direction: column; gap: 9px; }
   .slider-head { display: flex; justify-content: space-between; font-size: 12.5px; }
@@ -236,6 +233,23 @@
   .actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--stroke); }
   .actions .btn { padding: 7px 18px; font-size: 12px; }
 
+  /* ---------- 改名对话框 ---------- */
+  .rename { width: 320px; }
+  .rename .field {
+    margin: 4px 16px 0;
+    height: 32px;
+    border-radius: 7px;
+    border: 1px solid rgba(96, 205, 255, .55);
+    background: #26262a;
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  .rename .field .caret { width: 1px; height: 15px; background: var(--accent); margin-left: 2px; }
+  .rename .note { margin: 8px 16px 0; font-size: 10.5px; color: var(--muted); }
+  .rename .actions { border-top: 0; padding: 14px 16px 16px; }
+
   /* ---------- 任务栏预览 ---------- */
   .taskbar {
     width: 760px;
@@ -260,8 +274,8 @@
     border: 1px solid rgba(255,255,255,.05);
   }
   .slot .dot { width: 7px; height: 7px; border-radius: 50%; }
-  .tb-tray { display: flex; gap: 10px; color: #8f8f97; font-size: 12px; align-items: center; }
   .slot-pct { color: #c9c9cf; font-variant-numeric: tabular-nums; margin-left: 2px; }
+  .tb-tray { display: flex; gap: 10px; color: #8f8f97; font-size: 12px; align-items: center; }
 </style>
 </head>
 <body>
@@ -271,7 +285,7 @@
 <div class="stage">
 
   <!-- 设备面板 -->
-  <div>
+  <div class="column">
     <div class="floating panel">
       <div class="head">
         <h2>蓝牙设备</h2>
@@ -301,7 +315,7 @@
             </svg>
           </div>
           <div>
-            <div class="name">HUAWEI FreeClip</div>
+            <div class="name">我的耳机</div>
             <div class="sub on"><span class="dot"></span>已连接 · 70%</div>
           </div>
           <button class="btn ghost">断开</button>
@@ -315,7 +329,7 @@
             </svg>
           </div>
           <div>
-            <div class="name">SRS-XB10</div>
+            <div class="name">客厅音箱</div>
             <div class="sub off"><span class="dot"></span>未连接</div>
           </div>
           <button class="btn primary">连接</button>
@@ -329,7 +343,7 @@
             </svg>
           </div>
           <div>
-            <div class="name">G903 LIGHTSPEED</div>
+            <div class="name">办公鼠标</div>
             <div class="sub hid"><span class="dot"></span><span class="tag">2.4G</span>刚读取</div>
           </div>
           <div class="meter">
@@ -346,7 +360,7 @@
             </svg>
           </div>
           <div>
-            <div class="name">Xiaomi Speaker-0332</div>
+            <div class="name">书房音箱</div>
             <div class="sub off"><span class="dot"></span>未连接 · 上次 100%</div>
           </div>
           <button class="btn">连接</button>
@@ -360,7 +374,7 @@
             </svg>
           </div>
           <div>
-            <div class="name">Xbox Wireless Controller</div>
+            <div class="name">Xbox 手柄</div>
             <div class="sub off"><span class="dot"></span>未连接</div>
           </div>
           <button class="btn">连接</button>
@@ -372,11 +386,11 @@
         <span>左键条带打开</span>
       </div>
     </div>
-    <div class="caption">设备面板 · 372 × 自适应</div>
+    <div class="caption">设备面板 · 名称与设置里改的一致</div>
   </div>
 
   <!-- 设置 -->
-  <div>
+  <div class="column">
     <div class="floating settings">
       <div class="head">
         <h2>设置</h2>
@@ -392,33 +406,34 @@
           <div class="section-title">任务栏显示（最多 4 台）</div>
           <div class="card">
             <div class="row">
-              <span class="handle">⋮⋮</span>
               <span class="check on">✓</span>
-              <span class="grow">HUAWEI FreeClip</span>
+              <span class="grow">我的耳机</span>
+              <span class="edit-mark">重命名</span>
               <span class="hint">已连接</span>
-              <span class="arrows"><button class="arrow">↑</button><button class="arrow">↓</button></span>
             </div>
             <div class="row">
-              <span class="handle">⋮⋮</span>
               <span class="check on">✓</span>
-              <span class="grow">G903 LIGHTSPEED</span>
+              <span class="grow">办公鼠标</span>
+              <span class="edit-mark">重命名</span>
               <span class="hint">2.4G</span>
-              <span class="arrows"><button class="arrow">↑</button><button class="arrow">↓</button></span>
             </div>
             <div class="row">
-              <span class="handle">⋮⋮</span>
               <span class="check"></span>
-              <span class="grow">SRS-XB10</span>
+              <span class="grow">客厅音箱</span>
+              <span class="edit-mark">重命名</span>
               <span class="hint">未连接</span>
-              <span class="arrows"><button class="arrow">↑</button><button class="arrow">↓</button></span>
             </div>
             <div class="row">
-              <span class="handle">⋮⋮</span>
               <span class="check"></span>
-              <span class="grow">Xiaomi Speaker-0332</span>
+              <span class="grow">书房音箱</span>
+              <span class="edit-mark">重命名</span>
               <span class="hint">未连接</span>
-              <span class="arrows"><button class="arrow">↑</button><button class="arrow">↓</button></span>
             </div>
+          </div>
+          <div class="row-actions">
+            <button class="btn">上移</button>
+            <button class="btn">下移</button>
+            <button class="btn">重命名</button>
           </div>
         </div>
 
@@ -456,7 +471,21 @@
         <button class="btn primary">保存</button>
       </div>
     </div>
-    <div class="caption">设置 · 404 × 自适应</div>
+    <div class="caption">设置 · 选中设备后可重命名</div>
+
+    <!-- 改名对话框 -->
+    <div class="floating rename" style="margin-top:22px">
+      <div class="head">
+        <h2>重命名设备</h2>
+      </div>
+      <div class="field">我的耳机<span class="caret"></span></div>
+      <div class="note">留空则恢复为系统名称</div>
+      <div class="actions">
+        <button class="btn ghost">取消</button>
+        <button class="btn primary">确定</button>
+      </div>
+    </div>
+    <div class="caption">改名对话框 · 320px</div>
   </div>
 </div>
 
@@ -466,11 +495,11 @@
     <div class="tb-start"></div>
     <div class="spacer"></div>
     <div class="slot"><span class="dot" style="background:var(--good)"></span>我的耳机<span class="slot-pct">70%</span></div>
-    <div class="slot"><span class="dot" style="background:var(--good)"></span>客厅音箱<span class="slot-pct">—</span></div>
+    <div class="slot"><span class="dot" style="background:var(--good)"></span>办公鼠标<span class="slot-pct">68%</span></div>
     <div class="spacer"></div>
     <div class="tb-tray"><span>^</span><span>中</span><span>13:32</span></div>
   </div>
-  <div class="caption">任务栏条 · 两槽示例（锚定在应用图标区左侧）</div>
+  <div class="caption">任务栏条 · 名称取自自定义名称</div>
 </div>
 
 </body>
