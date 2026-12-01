@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using EquipmentMan.App.Controls;
 using EquipmentMan.Core;
 using EquipmentMan.Windows;
 using Microsoft.Win32;
@@ -86,11 +87,11 @@ internal sealed class TrayContext : ApplicationContext
 
     private ContextMenuStrip BuildMenu()
     {
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("打开面板", null, (_, _) => OpenPanel());
-        menu.Items.Add("设置", null, (_, _) => OpenSettings());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("退出", null, (_, _) => ExitApp());
+        var menu = DarkMenu.Create();
+        menu.Items.Add(DarkMenu.Item("打开面板", (_, _) => OpenPanel()));
+        menu.Items.Add(DarkMenu.Item("设置", (_, _) => OpenSettings()));
+        menu.Items.Add(DarkMenu.Separator());
+        menu.Items.Add(DarkMenu.Item("退出", (_, _) => ExitApp()));
         return menu;
     }
 

@@ -1,5 +1,6 @@
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
+using EquipmentMan.App.Controls;
 using EquipmentMan.Core;
 
 namespace EquipmentMan.App;
@@ -119,11 +120,11 @@ internal sealed class TaskbarStrip : Form
 
     private ContextMenuStrip BuildMenu()
     {
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("打开面板", null, (_, _) => _openPanel());
-        menu.Items.Add("设置", null, (_, _) => _openSettings());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("退出", null, (_, _) => _exit());
+        var menu = DarkMenu.Create();
+        menu.Items.Add(DarkMenu.Item("打开面板", (_, _) => _openPanel()));
+        menu.Items.Add(DarkMenu.Item("设置", (_, _) => _openSettings()));
+        menu.Items.Add(DarkMenu.Separator());
+        menu.Items.Add(DarkMenu.Item("退出", (_, _) => _exit()));
         return menu;
     }
 

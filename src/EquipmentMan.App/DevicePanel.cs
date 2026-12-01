@@ -68,7 +68,7 @@ internal sealed class DevicePanel : Form
         _footerLeft = new Label
         {
             ForeColor = Theme.TextMuted,
-            Font = new Font("Microsoft YaHei UI", 10f, GraphicsUnit.Pixel),
+            Font = new Font("Microsoft YaHei UI", 12f, GraphicsUnit.Pixel),
             AutoSize = true,
             Location = new Point(16, 8),
         };
@@ -76,7 +76,7 @@ internal sealed class DevicePanel : Form
         {
             Text = "左键条带打开",
             ForeColor = Theme.TextMuted,
-            Font = new Font("Microsoft YaHei UI", 10f, GraphicsUnit.Pixel),
+            Font = new Font("Microsoft YaHei UI", 12f, GraphicsUnit.Pixel),
             AutoSize = true,
             Location = new Point(262, 8),
         };
