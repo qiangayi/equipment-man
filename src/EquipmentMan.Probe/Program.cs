@@ -1,7 +1,9 @@
 using System.Security.Principal;
 using System.Text;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
 using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Devices.Enumeration;
 
 namespace EquipmentMan.Probe;
@@ -29,6 +31,7 @@ internal static class Program
             "services" => ListServices(args),
             "connect" => SwitchService(args, connect: true),
             "disconnect" => SwitchService(args, connect: false),
+            "gatt" => await GattAsync(args),
             _ => Usage(),
         };
     }
@@ -103,6 +106,66 @@ internal static class Program
         Console.WriteLine("提示: 电量来自 DEVPKEY_Bluetooth_Battery，只有连接中的设备才有真实值。");
         return 0;
     }
+
+    private static async Task<int> GattAsync(string[] args)
+    {
+        if (!TryParseAddress(args, out var address))
+        {
+            return 1;
+        }
+
+        var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
+        if (device is null)
+        {
+            Console.WriteLine("无法打开这个 BLE 设备（可能不是 LE 设备）");
+            return 2;
+        }
+
+        Console.WriteLine($"设备: {device.Name}  连接: {device.ConnectionStatus}");
+        var services = await device.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+        Console.WriteLine($"服务枚举: {services.Status}，共 {services.Services.Count} 个");
+
+        var batteries = 0;
+        foreach (var service in services.Services)
+        {
+            Console.WriteLine($"  [{service.Uuid}] {GattServiceName(service.Uuid)}");
+            var characteristics = await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
+            if (characteristics.Status != GattCommunicationStatus.Success)
+            {
+                Console.WriteLine($"      读取特征失败: {characteristics.Status}");
+                continue;
+            }
+
+            foreach (var characteristic in characteristics.Characteristics)
+            {
+                if (characteristic.Uuid == GattCharacteristicUuids.BatteryLevel)
+                {
+                    batteries++;
+                    var value = await characteristic.ReadValueAsync(BluetoothCacheMode.Uncached);
+                    var text = value.Status == GattCommunicationStatus.Success && value.Value.Length > 0
+                        ? $"{value.Value.ToArray()[0]}%"
+                        : value.Status.ToString();
+                    Console.WriteLine($"      ★ 电量特征 {characteristic.Uuid} = {text}");
+                }
+                else
+                {
+                    Console.WriteLine($"      {characteristic.Uuid}");
+                }
+            }
+        }
+
+        Console.WriteLine($"共发现 {batteries} 个电量特征（>1 说明可能支持分部件电量）");
+        return 0;
+    }
+
+    private static string GattServiceName(Guid uuid) => uuid.ToString().ToUpperInvariant() switch
+    {
+        "0000180F-0000-1000-8000-00805F9B34FB" => "Battery Service",
+        "00001800-0000-1000-8000-00805F9B34FB" => "Generic Access",
+        "00001801-0000-1000-8000-00805F9B34FB" => "Generic Attribute",
+        "0000180A-0000-1000-8000-00805F9B34FB" => "Device Information",
+        _ => "",
+    };
 
     private static int ListServices(string[] args)
     {
