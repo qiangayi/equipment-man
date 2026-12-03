@@ -22,6 +22,7 @@ public sealed class EnvironmentProfile
 /// <summary>界面与行为配置。绿色版优先写在程序目录，目录不可写时回退到 LocalAppData。</summary>
 public sealed class AppSettings
 {
+    /// <summary>旧版本的字段，仅用于迁移，新代码不要再读写。</summary>
     public List<string> VisibleAddresses { get; set; } = [];
 
     public int WarningThreshold { get; set; } = 20;
@@ -46,9 +47,6 @@ public sealed class AppSettings
     public EnvironmentProfile ActiveEnvironment =>
         Environments.FirstOrDefault(environment => environment.Id == ActiveEnvironmentId)
         ?? Environments[0];
-
-    /// <summary>旧版本的字段，仅用于迁移，新代码不要再读写。</summary>
-    public List<string> VisibleAddresses { get; set; } = [];
 
     /// <summary>设备地址 → 自定义名称。空则用系统名称。</summary>
     public Dictionary<string, string> DeviceNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
