@@ -74,16 +74,7 @@ internal sealed class DevicePanel : Form
             AutoSize = true,
             Location = new Point(16, 8),
         };
-        var footerRight = new Label
-        {
-            Text = "左键条带打开",
-            ForeColor = Theme.TextMuted,
-            Font = new Font("Microsoft YaHei UI", 12f, GraphicsUnit.Pixel),
-            AutoSize = true,
-            Location = new Point(262, 8),
-        };
         footer.Controls.Add(_footerLeft);
-        footer.Controls.Add(footerRight);
 
         Controls.Add(_list);
         Controls.Add(footer);
