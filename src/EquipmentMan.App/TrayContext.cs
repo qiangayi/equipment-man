@@ -122,7 +122,7 @@ internal sealed class TrayContext : ApplicationContext
         {
             // 开发辅助：把第一台设备标成"连接中"20 秒，方便看闪烁效果。
             _demoBusyStarted = true;
-            var target = _settings.VisibleAddresses
+            var target = _settings.ActiveEnvironment.Devices
                 .FirstOrDefault(address => _all.Any(d => string.Equals(d.Address, address, StringComparison.OrdinalIgnoreCase)))
                 ?? _all[0].Address;
             _connecting.Add(target);
@@ -145,7 +145,7 @@ internal sealed class TrayContext : ApplicationContext
             })
             .ToList();
 
-        if (_settings.VisibleAddresses.Count == 0)
+        if (_settings.ActiveEnvironment.Devices.Count == 0)
         {
             SeedDefaultSelection();
         }
@@ -314,7 +314,7 @@ internal sealed class TrayContext : ApplicationContext
             return;
         }
 
-        _settings.VisibleAddresses = connected;
+        _settings.ActiveEnvironment.Devices = connected;
         _store.Save(_settings);
     }
 
@@ -322,7 +322,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         var map = _display.ToDictionary(d => d.Address, StringComparer.OrdinalIgnoreCase);
         var result = new List<DeviceSnapshot>();
-        foreach (var address in _settings.VisibleAddresses)
+        foreach (var address in _settings.ActiveEnvironment.Devices)
         {
             if (result.Count >= _settings.MaxSlots)
             {
@@ -336,6 +336,19 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         return result;
+    }
+
+    /// <summary>切换环境：只改任务栏显示哪些设备，不碰连接状态。</summary>
+    public void SwitchEnvironment(string id)
+    {
+        if (_settings.Environments.All(environment => environment.Id != id))
+        {
+            return;
+        }
+
+        _settings.ActiveEnvironmentId = id;
+        _store.Save(_settings);
+        ApplyDevices();
     }
 
     private void OnBusyChanged(string address, bool busy)
@@ -358,8 +371,10 @@ internal sealed class TrayContext : ApplicationContext
         {
             _panel = new DevicePanel(_service, OpenSettings);
             _panel.BusyChanged += OnBusyChanged;
+            _panel.EnvironmentSelected += (_, id) => SwitchEnvironment(id);
         }
 
+        _panel.SetEnvironments(_settings.Environments, _settings.ActiveEnvironmentId);
         _panel.SetDevices(_display);
 
         var anchor = _strip.RectangleToScreen(_strip.ClientRectangle);
@@ -376,11 +391,11 @@ internal sealed class TrayContext : ApplicationContext
             return;
         }
 
-        _settings.VisibleAddresses = form.SelectedAddresses;
+        _settings.Environments = form.Environments;
+        _settings.ActiveEnvironmentId = form.ActiveEnvironmentId;
         _settings.StartWithWindows = form.StartWithWindows;
         _settings.WarningThreshold = form.WarningThreshold;
         _settings.CriticalThreshold = form.CriticalThreshold;
-        _settings.MaxSlots = form.MaxSlots;
         _settings.NotifyOnLowBattery = form.NotifyOnLowBattery;
         _settings.DeviceNames = form.DeviceNames;
         _settings.StripOffset = form.StripOffset;

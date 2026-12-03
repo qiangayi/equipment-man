@@ -5,19 +5,19 @@ using EquipmentMan.Windows;
 
 namespace EquipmentMan.App;
 
-/// <summary>点任务栏条弹出的面板：设备列表 + 连接/断开，全部自绘。</summary>
+/// <summary>点任务栏条弹出的面板：环境切换 + 设备列表 + 连接/断开，全部自绘。</summary>
 internal sealed class DevicePanel : Form
 {
-    private const int HeaderHeight = 46;
-    private const int FooterHeight = 30;
+    private const int HeaderHeight = 48;
+    private const int EnvHeight = 42;
+    private const int StatusHeight = 26;
 
     private readonly BluetoothDeviceService _service;
     private readonly FlowLayoutPanel _list;
-    private readonly Label _footerLeft;
+    private readonly EnvironmentBar _envBar;
+    private readonly Label _status;
     private IReadOnlyList<DeviceSnapshot> _devices = [];
     private bool _busy;
-
-    public event Action<string, bool>? BusyChanged;
 
     public DevicePanel(BluetoothDeviceService service, Action openSettings)
     {
@@ -28,7 +28,7 @@ internal sealed class DevicePanel : Form
         StartPosition = FormStartPosition.Manual;
         TopMost = true;
         BackColor = Theme.Surface;
-        ClientSize = new Size(380, 492);
+        ClientSize = new Size(380, 480);
         DoubleBuffered = true;
 
         var header = new Panel { Dock = DockStyle.Top, Height = HeaderHeight, BackColor = Theme.Surface };
@@ -38,13 +38,13 @@ internal sealed class DevicePanel : Form
             ForeColor = Theme.Text,
             Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold),
             AutoSize = true,
-            Location = new Point(16, 15),
+            Location = new Point(16, 16),
         });
 
-        var refresh = new GlyphButton { Text = "\uE72C", Location = new Point(300, 10) };
+        var refresh = new GlyphButton { Text = "\uE72C", Location = new Point(300, 12) };
         refresh.Click += async (_, _) => await RefreshNowAsync();
 
-        var settings = new GlyphButton { Text = "\uE713", Location = new Point(332, 10) };
+        var settings = new GlyphButton { Text = "\uE713", Location = new Point(332, 12) };
         settings.Click += (_, _) =>
         {
             Hide();
@@ -54,33 +54,48 @@ internal sealed class DevicePanel : Form
         header.Controls.Add(refresh);
         header.Controls.Add(settings);
 
+        var envHost = new Panel { Dock = DockStyle.Top, Height = EnvHeight, BackColor = Theme.Surface };
+        _envBar = new EnvironmentBar { Location = new Point(12, 4) };
+        _envBar.EnvironmentSelected += (_, id) => EnvironmentSelected?.Invoke(this, id);
+        envHost.Controls.Add(_envBar);
+
         _list = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoScroll = true,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
-            Padding = new Padding(12, 0, 12, 6),
+            Padding = new Padding(12, 2, 12, 6),
             BackColor = Theme.Surface,
         };
         _list.Resize += (_, _) => ResizeRows();
         Theme.UseDarkScrollbars(_list);
 
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = FooterHeight, BackColor = Theme.Surface };
-        _footerLeft = new Label
+        var statusHost = new Panel { Dock = DockStyle.Bottom, Height = StatusHeight, BackColor = Theme.Surface };
+        _status = new Label
         {
             ForeColor = Theme.TextMuted,
             Font = new Font("Microsoft YaHei UI", 12f, GraphicsUnit.Pixel),
             AutoSize = true,
-            Location = new Point(16, 8),
+            Location = new Point(16, 5),
         };
-        footer.Controls.Add(_footerLeft);
+        statusHost.Controls.Add(_status);
 
         Controls.Add(_list);
-        Controls.Add(footer);
+        Controls.Add(statusHost);
+        Controls.Add(envHost);
         Controls.Add(header);
 
         Deactivate += (_, _) => Hide();
+    }
+
+    public event Action<string, bool>? BusyChanged;
+
+    public event EventHandler<string>? EnvironmentSelected;
+
+    public void SetEnvironments(IReadOnlyList<EnvironmentProfile> environments, string activeId)
+    {
+        _envBar.SetEnvironments(environments, activeId);
     }
 
     public void SetDevices(IReadOnlyList<DeviceSnapshot> devices)
@@ -124,10 +139,8 @@ internal sealed class DevicePanel : Form
             _list.Controls.Add(row);
         }
 
-        _footerLeft.Text = _devices.Count > 0 ? $"共 {_devices.Count} 台设备" : "还没有已配对的设备";
         _list.ResumeLayout();
         ResizeRows();
-        Theme.UseDarkScrollbars(_list);
         Theme.ApplyScrollbarTheme(_list);
     }
 
@@ -142,17 +155,11 @@ internal sealed class DevicePanel : Form
         }
     }
 
-    private async Task FollowUpRefreshAsync()
-    {
-        await Task.Delay(1500);
-        await _service.RefreshAsync();
-    }
-
     private async Task RefreshNowAsync()
     {
-        _footerLeft.Text = "正在刷新…";
+        _status.Text = "正在刷新…";
         await _service.RefreshAsync();
-        _footerLeft.Text = "已刷新";
+        _status.Text = "已刷新";
     }
 
     private async Task RunActionAsync(DeviceSnapshot device)
@@ -168,13 +175,13 @@ internal sealed class DevicePanel : Form
         try
         {
             var current = _devices.FirstOrDefault(d => d.Address == device.Address) ?? device;
-            _footerLeft.Text = current.IsConnected ? "正在断开…" : "正在连接…";
+            _status.Text = current.IsConnected ? "正在断开…" : "正在连接…";
 
             var result = current.IsConnected
                 ? await _service.DisconnectAsync(current)
                 : await _service.ConnectAsync(current);
 
-            _footerLeft.Text = result.Message;
+            _status.Text = result.Message;
             await _service.RefreshAsync();
 
             // 系统属性有时比链路状态慢一拍，补一次延迟刷新。
@@ -185,6 +192,12 @@ internal sealed class DevicePanel : Form
             BusyChanged?.Invoke(device.Address, false);
             _busy = false;
         }
+    }
+
+    private async Task FollowUpRefreshAsync()
+    {
+        await Task.Delay(1500);
+        await _service.RefreshAsync();
     }
 
     protected override void OnResize(EventArgs e)

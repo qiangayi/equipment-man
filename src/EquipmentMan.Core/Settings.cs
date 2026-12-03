@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace EquipmentMan.Core;
 
@@ -44,6 +45,7 @@ public sealed class AppSettings
     public string ActiveEnvironmentId { get; set; } = string.Empty;
 
     /// <summary>当前环境；配置损坏时退回第一个。</summary>
+    [JsonIgnore]
     public EnvironmentProfile ActiveEnvironment =>
         Environments.FirstOrDefault(environment => environment.Id == ActiveEnvironmentId)
         ?? Environments[0];
