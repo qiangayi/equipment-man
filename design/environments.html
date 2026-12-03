@@ -64,6 +64,9 @@
   .env-pill .chev { font-size: 9px; color: var(--muted); }
   .env-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 
+  .env-strip {
+    display: flex; gap: 8px; padding: 0 16px 10px; flex-wrap: wrap;
+  }
   .env-menu {
     position: absolute; top: 40px; right: 46px; width: 176px;
     background: #232327; border: 1px solid rgba(255,255,255,.10);
@@ -152,19 +155,15 @@
       <div class="head">
         <h2>蓝牙设备</h2>
         <div class="head-actions">
-          <div class="env-pill"><span class="dot"></span>工作<span class="chev">▾</span></div>
           <button class="icon-btn">⟳</button>
           <button class="icon-btn">⚙</button>
         </div>
       </div>
 
-      <!-- 展开的环境菜单 -->
-      <div class="env-menu">
-        <div class="env-item"><span class="tick">✓</span>工作<span class="count">4 台</span></div>
-        <div class="env-item"><span class="tick"></span>家里<span class="count">2 台</span></div>
-        <div class="env-item"><span class="tick"></span>出差<span class="count">1 台</span></div>
-        <div class="env-sep"></div>
-        <div class="env-item" style="color:#9a9aa2"><span class="tick"></span>管理环境…</div>
+      <div class="env-strip">
+        <div class="chip active">工作</div>
+        <div class="chip">家里</div>
+        <div class="chip">出差</div>
       </div>
 
       <div class="device-list">
@@ -192,7 +191,7 @@
 
       <div class="foot">共 4 台设备</div>
     </div>
-    <div class="caption">弹窗 · 标题栏右侧是环境切换，底部提示已去掉</div>
+    <div class="caption">弹窗 · 顶部胶囊切换环境，底部提示已去掉</div>
   </div>
 
   <!-- 设置 -->
@@ -215,19 +214,16 @@
           <div class="card">
             <div class="env-row">
               <span class="grow">工作</span>
-              <span class="meta">4 台设备 · 使用中</span>
               <button class="mini">重命名</button>
               <button class="mini danger">删除</button>
             </div>
             <div class="env-row">
               <span class="grow">家里</span>
-              <span class="meta">2 台设备</span>
               <button class="mini">重命名</button>
               <button class="mini danger">删除</button>
             </div>
             <div class="env-row">
               <span class="grow">出差</span>
-              <span class="meta">1 台设备</span>
               <button class="mini">重命名</button>
               <button class="mini danger">删除</button>
             </div>
