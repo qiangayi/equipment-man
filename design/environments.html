@@ -64,9 +64,18 @@
   .env-pill .chev { font-size: 9px; color: var(--muted); }
   .env-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 
-  .env-strip {
-    display: flex; gap: 8px; padding: 0 16px 10px; flex-wrap: wrap;
+  .env-strip { padding: 0 16px 10px; }
+  .seg {
+    display: inline-flex; padding: 3px; gap: 0;
+    background: #26262a; border: 1px solid rgba(255,255,255,.08);
+    border-radius: 10px;
   }
+  .seg-item {
+    padding: 5px 14px; font-size: 12px; color: #c9c9cf; cursor: pointer;
+    border-radius: 8px; white-space: nowrap;
+  }
+  .seg-item:hover { background: rgba(255,255,255,.05); }
+  .seg-item.active { background: rgba(96,205,255,.16); color: #cfeeff; }
   .env-menu {
     position: absolute; top: 40px; right: 46px; width: 176px;
     background: #232327; border: 1px solid rgba(255,255,255,.10);
@@ -161,9 +170,11 @@
       </div>
 
       <div class="env-strip">
-        <div class="chip active">工作</div>
-        <div class="chip">家里</div>
-        <div class="chip">出差</div>
+        <div class="seg">
+          <div class="seg-item active">工作</div>
+          <div class="seg-item">家里</div>
+          <div class="seg-item">出差</div>
+        </div>
       </div>
 
       <div class="device-list">
@@ -189,9 +200,8 @@
         </div>
       </div>
 
-      <div class="foot">共 4 台设备</div>
     </div>
-    <div class="caption">弹窗 · 顶部胶囊切换环境，底部提示已去掉</div>
+    <div class="caption">弹窗 · 顶部连续胶囊切换环境，无底部提示</div>
   </div>
 
   <!-- 设置 -->
@@ -205,25 +215,14 @@
       <div class="body">
         <div>
           <div class="section-title">环境</div>
-          <div class="chips" style="margin-bottom:10px">
-            <div class="chip active">工作</div>
-            <div class="chip">家里</div>
-            <div class="chip">出差</div>
+          <div style="display:flex;gap:10px;align-items:center">
+            <div class="seg">
+              <div class="seg-item active">工作</div>
+              <div class="seg-item">家里</div>
+              <div class="seg-item">出差</div>
+            </div>
             <div class="chip add">＋ 新建</div>
-          </div>
-          <div class="card">
-            <div class="env-row">
-              <span class="grow">工作</span>
-              <button class="mini">重命名</button>
-              <button class="mini danger">删除</button>
-            </div>
-            <div class="env-row">
-              <span class="grow">家里</span>
-              <button class="mini">重命名</button>
-              <button class="mini danger">删除</button>
-            </div>
-            <div class="env-row">
-              <span class="grow">出差</span>
+            <div style="margin-left:auto;display:flex;gap:8px">
               <button class="mini">重命名</button>
               <button class="mini danger">删除</button>
             </div>
