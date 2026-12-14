@@ -55,6 +55,11 @@ src/EquipmentMan.Probe     控制台探针（设备、服务、连接断开的�
 src/EquipmentMan.TaskbarDemo  任务栏嵌入的最小 Demo
 ```
 
+## 稳定性
+
+- Explorer 重启或任务栏重建后，任务栏条会自动重建并重新挂载，托盘图标也会重新注册
+- 开机自启的注册表项如果因程序位置变化失效，启动时会按配置校正
+
 ## 已知限制
 
 - 只支持 Windows 11 x64，Win10 不做

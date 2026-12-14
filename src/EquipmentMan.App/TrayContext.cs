@@ -21,12 +21,15 @@ internal sealed class TrayContext : ApplicationContext
     private readonly EventWaitHandle _activate;
     private readonly SettingsStore _store;
     private readonly AppSettings _settings;
-    private readonly TaskbarStrip _strip;
+    private TaskbarStrip _strip;
+    private readonly TaskbarWatcher _taskbarWatcher;
+    private bool _exiting;
     private readonly NotifyIcon _tray;
     private readonly SynchronizationContext _ui;
 
     private DevicePanel? _panel;
     private readonly HashSet<string> _connecting = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Windows.Forms.Timer _recheck;
     private readonly bool _demoBusy;
     private bool _demoBusyStarted;
     private IReadOnlyList<DeviceSnapshot> _all = [];
@@ -50,9 +53,13 @@ internal sealed class TrayContext : ApplicationContext
         _pendingSettings = args.Contains("--settings", StringComparer.OrdinalIgnoreCase);
         _pendingPanel = args.Contains("--panel", StringComparer.OrdinalIgnoreCase);
 
-        _strip = new TaskbarStrip(OpenPanel, OpenSettings, ExitApp);
-        _strip.SetAnchorOffset(_settings.StripOffset);
+        _strip = CreateStrip();
         _strip.Show();
+
+        _taskbarWatcher = new TaskbarWatcher(TaskbarWatcher.RegisterWindowMessage("TaskbarCreated"), OnTaskbarCreated);
+        _recheck = new System.Windows.Forms.Timer { Interval = 4000 };
+        _recheck.Tick += (_, _) => EnsureStripAlive();
+        _recheck.Start();
 
         _tray = new NotifyIcon
         {
@@ -71,6 +78,12 @@ internal sealed class TrayContext : ApplicationContext
 
         _service.DevicesChanged += OnDevicesChanged;
         _service.Start();
+
+        // 开机自启的注册表项可能因为程序位置变化而失效，启动时按配置校正一次。
+        if (_settings.StartWithWindows)
+        {
+            ApplyStartWithWindows(true);
+        }
 
         // 2.4G 设备走 HID++，一次查询要遍历接收器的多个槽位，放后台线程每 30 秒跑一次。
         _hidTimer = new System.Threading.Timer(_ => RefreshHid(), null, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(30));
@@ -104,10 +117,81 @@ internal sealed class TrayContext : ApplicationContext
         return menu;
     }
 
+    private TaskbarStrip CreateStrip()
+    {
+        var strip = new TaskbarStrip(OpenPanel, OpenSettings, ExitApp);
+        strip.SetAnchorOffset(_settings.StripOffset);
+        return strip;
+    }
+
+    /// <summary>Explorer 重建任务栏时，挂在任务栏上的条带窗口会跟着被销毁，需要重新创建。</summary>
+    private void OnTaskbarCreated()
+    {
+        if (_exiting)
+        {
+            return;
+        }
+
+        try
+        {
+            _ui.Post(_ =>
+            {
+                // 等 Explorer 把任务栏准备好一点再操作。
+                var delay = new System.Windows.Forms.Timer { Interval = 900 };
+                delay.Tick += (_, _) =>
+                {
+                    delay.Stop();
+                    delay.Dispose();
+
+                    // 托盘图标重新注册一次，Explorer 重启后它有时会丢。
+                    _tray.Visible = false;
+                    _tray.Visible = true;
+                    EnsureStripAlive();
+                };
+                delay.Start();
+            }, null);
+        }
+        catch
+        {
+            // 忽略。
+        }
+    }
+
+    private void EnsureStripAlive()
+    {
+        if (_exiting)
+        {
+            return;
+        }
+
+        try
+        {
+            // 句柄还在就不动它：任务栏暂时没准备好时，条带自己的定时器会去重挂。
+            if (!_strip.IsDisposed && _strip.IsHandleCreated)
+            {
+                return;
+            }
+
+            AppLog.Info("任务栏条丢失，重新创建并挂载");
+            _strip.Dispose();
+            _strip = CreateStrip();
+            _strip.Show();
+            _strip.SetDevices(VisibleDevices());
+
+            // 托盘图标也顺手重新注册一次（NotifyIcon 在 Explorer 重启后可能丢失图标）。
+            _tray.Visible = false;
+            _tray.Visible = true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"重建任务栏条失败: {ex.Message}");
+        }
+    }
+
     private void OnDevicesChanged(object? sender, IReadOnlyList<DeviceSnapshot> devices)
     {
         _bluetooth = devices;
-        if (_strip.IsHandleCreated)
+        if (!_strip.IsDisposed && _strip.IsHandleCreated)
         {
             _strip.BeginInvoke(ApplyDevices);
         }
@@ -438,6 +522,9 @@ internal sealed class TrayContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        _exiting = true;
+        _recheck.Dispose();
+        _taskbarWatcher.Dispose();
         _hidTimer.Dispose();
         _bleTimer.Dispose();
 

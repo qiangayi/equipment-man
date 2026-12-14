@@ -154,11 +154,33 @@ internal sealed class TaskbarStrip : Form
         return menu;
     }
 
+    public bool IsAttached
+    {
+        get
+        {
+            try
+            {
+                return _taskbar != 0 && IsWindow(_taskbar) && Handle != 0 && GetParent(Handle) == _taskbar;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
     private void EnsureAttached()
     {
-        if (_taskbar == 0 || !IsWindow(_taskbar) || GetParent(Handle) != _taskbar)
+        try
         {
-            Attach();
+            if (_taskbar == 0 || !IsWindow(_taskbar) || GetParent(Handle) != _taskbar)
+            {
+                Attach();
+            }
+        }
+        catch
+        {
+            // 任务栏重建时窗口可能已销毁，交给外层重建。
         }
     }
 
@@ -277,6 +299,17 @@ internal sealed class TaskbarStrip : Form
     }
 
     private static Font UiFont(float size) => new("Microsoft YaHei UI", size, FontStyle.Regular, GraphicsUnit.Pixel);
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _guard.Dispose();
+            _pulse.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
 
     protected override void OnMouseClick(MouseEventArgs e)
     {
