@@ -35,6 +35,7 @@ internal static class Program
             "disconnect" => SwitchService(args, connect: false),
             "gatt" => await GattAsync(args),
             "adv" => await AdvAsync(args),
+            "appconnect" => await AppConnectAsync(args),
             _ => Usage(),
         };
     }
@@ -108,6 +109,26 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine("提示: 电量来自 DEVPKEY_Bluetooth_Battery，只有连接中的设备才有真实值。");
         return 0;
+    }
+
+    private static async Task<int> AppConnectAsync(string[] args)
+    {
+        if (!TryParseAddress(args, out var address))
+        {
+            return 1;
+        }
+
+        var logDir = Path.Combine(Path.GetTempPath(), "equipmentman-probe-logs");
+        EquipmentMan.Core.AppLog.Init(logDir);
+        Console.WriteLine($"log: {logDir}");
+
+        var service = new EquipmentMan.Windows.BluetoothDeviceService();
+        var snapshot = new EquipmentMan.Core.DeviceSnapshot(
+            address.ToString("X12"), "probe", EquipmentMan.Core.DeviceKind.Other, false, null);
+
+        var result = await service.ConnectAsync(snapshot);
+        Console.WriteLine($"ConnectAsync: success={result.Success} message={result.Message}");
+        return result.Success ? 0 : 2;
     }
 
     private static async Task<int> AdvAsync(string[] args)

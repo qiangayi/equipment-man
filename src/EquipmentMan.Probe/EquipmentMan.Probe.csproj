@@ -12,4 +12,8 @@
     <AssemblyName>EquipmentMan.Probe</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\EquipmentMan.Windows\EquipmentMan.Windows.csproj" />
+  </ItemGroup>
+
 </Project>

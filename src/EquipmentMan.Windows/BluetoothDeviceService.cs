@@ -217,6 +217,22 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
     public Task<OperationResult> DisconnectAsync(DeviceSnapshot device) =>
         Task.Run(() => Switch(device.Address, connect: false));
 
+    private static bool WaitConnected(nint radio, ulong parsed, int timeoutMs)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (Environment.TickCount64 < deadline)
+        {
+            if (BthNative.TryFindDevice(radio, parsed, out var info) && info.Connected != 0)
+            {
+                return true;
+            }
+
+            Thread.Sleep(300);
+        }
+
+        return false;
+    }
+
     private static OperationResult Switch(string address, bool connect)
     {
         if (!ulong.TryParse(address, System.Globalization.NumberStyles.HexNumber, null, out var parsed))
@@ -241,7 +257,38 @@ public sealed class BluetoothDeviceService : IAsyncDisposable
                 return OperationResult.Fail("系统里找不到这个已配对设备");
             }
 
+            // 已经处于目标状态就什么都别做：反复关闭再开启会卸载并重装驱动，
+            // 蓝牙音频端点会被删掉重建，Windows 的"音频增强"等端点配置随之回到默认。
+            if (connect && info.Connected != 0)
+            {
+                return OperationResult.Ok("已连接");
+            }
+
+            if (!connect && info.Connected == 0)
+            {
+                return OperationResult.Ok("已断开");
+            }
+
             var (_, services) = BthNative.EnumerateServices(radio, ref info);
+
+            // 轻量连接：A2DP 服务还装着的时候，先只切换 AVRCP 把链路拉起来，
+            // 尽量不碰 A2DP 驱动，从而保留音频端点上的配置。成功就不走全量重启。
+            if (connect && services.Contains(BthNative.A2dpSink) && services.Contains(BthNative.Avrcp))
+            {
+                var avrcp = BthNative.Avrcp;
+                BthNative.BluetoothSetServiceState(radio, ref info, ref avrcp, BthNative.ServiceDisable);
+                Thread.Sleep(300);
+                avrcp = BthNative.Avrcp;
+                BthNative.BluetoothSetServiceState(radio, ref info, ref avrcp, BthNative.ServiceEnable);
+
+                if (WaitConnected(radio, parsed, 6000))
+                {
+                    AppLog.Info($"连接 {address}: 轻量路径成功（未重启 A2DP）");
+                    return OperationResult.Ok("已连接");
+                }
+
+                AppLog.Info($"连接 {address}: 轻量路径未连通，改走全量重启");
+            }
 
             var failed = 0;
             foreach (var item in services)
