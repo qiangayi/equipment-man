@@ -51,6 +51,8 @@ internal sealed class TaskbarStrip : Form
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
+        // 挂上任务栏之前放在屏幕外，避免开机瞬间以浮动窗口形式出现在桌面上。
+        Location = new Point(-30000, -30000);
         BackColor = KeyColor;
         DoubleBuffered = true;
         Text = "设备面板";
@@ -93,6 +95,12 @@ internal sealed class TaskbarStrip : Form
         base.OnShown(e);
         _createdMessage = RegisterWindowMessage("TaskbarCreated");
         Attach();
+        if (!IsAttached)
+        {
+            // 任务栏还没准备好：先隐藏，等定时器挂上后再显示。
+            Visible = false;
+        }
+
         _guard.Start();
     }
 
@@ -189,12 +197,18 @@ internal sealed class TaskbarStrip : Form
         _taskbar = FindWindow("Shell_TrayWnd", null);
         if (_taskbar == 0)
         {
+            if (Visible)
+            {
+                Visible = false;
+            }
+
             return;
         }
 
         if (GetParent(Handle) == _taskbar)
         {
             Reposition();
+            Visible = true;
             return;
         }
 
@@ -206,6 +220,7 @@ internal sealed class TaskbarStrip : Form
         SetWindowLongPtr(Handle, GwlStyle, new nint(style));
 
         Reposition();
+        Visible = true;
     }
 
     private void Reposition()
