@@ -221,6 +221,7 @@ internal sealed class TaskbarStrip : Form
 
         Reposition();
         Visible = true;
+        AppLog.Info("任务栏条已挂载");
     }
 
     private void Reposition()
