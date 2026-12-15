@@ -48,7 +48,9 @@ public sealed class AppSettings
     [JsonIgnore]
     public EnvironmentProfile ActiveEnvironment =>
         Environments.FirstOrDefault(environment => environment.Id == ActiveEnvironmentId)
-        ?? Environments[0];
+        ?? Environments.FirstOrDefault()
+        ?? new EnvironmentProfile();
+
 
     /// <summary>设备地址 → 自定义名称。空则用系统名称。</summary>
     public Dictionary<string, string> DeviceNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -88,7 +90,7 @@ public sealed class SettingsStore
         {
             if (!File.Exists(FilePath))
             {
-                return new AppSettings();
+                return Defaults();
             }
 
             var json = File.ReadAllText(FilePath);
@@ -98,8 +100,15 @@ public sealed class SettingsStore
         }
         catch
         {
-            return new AppSettings();
+            return Defaults();
         }
+    }
+
+    private static AppSettings Defaults()
+    {
+        var defaults = new AppSettings();
+        Normalize(defaults);
+        return defaults;
     }
 
     /// <summary>把旧配置迁移成环境结构，并保证至少有一个环境。</summary>

@@ -15,6 +15,8 @@ public sealed class SettingsStoreTests : IDisposable
         var settings = store.Load();
 
         Assert.Empty(settings.VisibleAddresses);
+        Assert.Single(settings.Environments);
+        Assert.Equal(settings.Environments[0].Id, settings.ActiveEnvironmentId);
         Assert.Equal(20, settings.WarningThreshold);
         Assert.Equal(10, settings.CriticalThreshold);
         Assert.Equal(4, settings.MaxSlots);

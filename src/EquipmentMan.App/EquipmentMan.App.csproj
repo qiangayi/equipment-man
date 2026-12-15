@@ -11,6 +11,9 @@
     <PlatformTarget>x64</PlatformTarget>
     <RootNamespace>EquipmentMan.App</RootNamespace>
     <AssemblyName>EquipmentMan</AssemblyName>
+    <Version>0.1.0</Version>
+    <AssemblyTitle>EquipmentMan</AssemblyTitle>
+    <Product>设备面板</Product>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 

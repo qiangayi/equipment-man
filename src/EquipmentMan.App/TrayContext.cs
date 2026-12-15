@@ -45,6 +45,7 @@ internal sealed class TrayContext : ApplicationContext
         _service = service;
         _store = store;
         _settings = settings;
+        SettingsStore.Normalize(_settings);
         _activate = activate;
         _ui = new WindowsFormsSynchronizationContext();
 
