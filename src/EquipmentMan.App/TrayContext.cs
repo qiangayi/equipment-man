@@ -236,7 +236,7 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         _strip.SetDevices(VisibleDevices());
-        _panel?.SetDevices(_display);
+        _panel?.SetDevices(VisibleDevices());
         UpdateTrayText();
         NotifyLowBattery();
 
@@ -460,7 +460,7 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         _panel.SetEnvironments(_settings.Environments, _settings.ActiveEnvironmentId);
-        _panel.SetDevices(_display);
+        _panel.SetDevices(VisibleDevices());
 
         var anchor = _strip.RectangleToScreen(_strip.ClientRectangle);
         _panel.ShowNear(anchor);

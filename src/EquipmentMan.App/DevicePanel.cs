@@ -108,6 +108,15 @@ internal sealed class DevicePanel : Form
 
         _devices = devices;
         Rebuild();
+        FitHeight();
+    }
+
+    /// <summary>按设备数量调整弹窗高度，环境里设备少时不留一大块空白。</summary>
+    private void FitHeight()
+    {
+        var rows = _devices.Count;
+        var listHeight = rows == 0 ? 56 : rows * 66 + 8;
+        ClientSize = new Size(ClientSize.Width, Math.Clamp(HeaderHeight + EnvHeight + listHeight + StatusHeight + 4, 190, 520));
     }
 
     public void ShowNear(Rectangle anchor)
@@ -142,6 +151,16 @@ internal sealed class DevicePanel : Form
         _list.ResumeLayout();
         ResizeRows();
         Theme.ApplyScrollbarTheme(_list);
+
+        const string emptyHint = "这个环境还没有勾选设备，请到设置里选择";
+        if (_devices.Count == 0)
+        {
+            _status.Text = emptyHint;
+        }
+        else if (_status.Text == emptyHint)
+        {
+            _status.Text = string.Empty;
+        }
     }
 
     private int RowWidth() => Math.Max(240, _list.ClientSize.Width - _list.Padding.Horizontal - 2);
