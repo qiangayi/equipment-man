@@ -10,3 +10,4 @@ logs/
 *.log
 settings.json
 TestResults/
+feishu-auth-qr.png
