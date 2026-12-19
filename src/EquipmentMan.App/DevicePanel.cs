@@ -17,6 +17,7 @@ internal sealed class DevicePanel : Form
     private readonly EnvironmentBar _envBar;
     private readonly Label _status;
     private IReadOnlyList<DeviceSnapshot> _devices = [];
+    private Rectangle _anchor;
     private bool _busy;
 
     public DevicePanel(BluetoothDeviceService service, Action openSettings)
@@ -117,17 +118,34 @@ internal sealed class DevicePanel : Form
         var rows = _devices.Count;
         var listHeight = rows == 0 ? 56 : rows * 66 + 8;
         ClientSize = new Size(ClientSize.Width, Math.Clamp(HeaderHeight + EnvHeight + listHeight + StatusHeight + 4, 190, 520));
+
+        if (Visible)
+        {
+            PositionNearAnchor();
+        }
     }
 
     public void ShowNear(Rectangle anchor)
     {
-        var screen = Screen.FromRectangle(anchor).WorkingArea;
-        var x = Math.Clamp(anchor.Left, screen.Left + 8, screen.Right - Width - 8);
-        var y = Math.Clamp(anchor.Top - Height - 8, screen.Top + 8, screen.Bottom - Height - 8);
-        Location = new Point(x, y);
+        _anchor = anchor;
+        PositionNearAnchor();
         Show();
         BringToFront();
         Activate();
+    }
+
+    /// <summary>始终让弹窗贴在条带上方，高度变化（切换环境后设备数不同）时重新贴一次。</summary>
+    private void PositionNearAnchor()
+    {
+        if (_anchor == Rectangle.Empty)
+        {
+            return;
+        }
+
+        var screen = Screen.FromRectangle(_anchor).WorkingArea;
+        var x = Math.Clamp(_anchor.Left, screen.Left + 8, screen.Right - Width - 8);
+        var y = Math.Clamp(_anchor.Top - Height - 8, screen.Top + 8, screen.Bottom - Height - 8);
+        Location = new Point(x, y);
     }
 
     private void Rebuild()
