@@ -95,12 +95,6 @@ internal sealed class TaskbarStrip : Form
         base.OnShown(e);
         _createdMessage = RegisterWindowMessage("TaskbarCreated");
         Attach();
-        if (!IsAttached)
-        {
-            // 任务栏还没准备好：先隐藏，等定时器挂上后再显示。
-            Visible = false;
-        }
-
         _guard.Start();
     }
 
@@ -195,20 +189,16 @@ internal sealed class TaskbarStrip : Form
     private void Attach()
     {
         _taskbar = FindWindow("Shell_TrayWnd", null);
+        // 不要用 Visible 开关来隐藏/显示：任务栏没就绪时窗口留在屏幕外即可。
+        // Form.Visible 从 false 变 true 会让 WinForms 把外部 SetParent 设的父窗口清掉。
         if (_taskbar == 0)
         {
-            if (Visible)
-            {
-                Visible = false;
-            }
-
             return;
         }
 
         if (GetParent(Handle) == _taskbar)
         {
             Reposition();
-            Visible = true;
             return;
         }
 
@@ -220,7 +210,6 @@ internal sealed class TaskbarStrip : Form
         SetWindowLongPtr(Handle, GwlStyle, new nint(style));
 
         Reposition();
-        Visible = true;
         AppLog.Info("任务栏条已挂载");
     }
 

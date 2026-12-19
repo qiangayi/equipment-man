@@ -6,10 +6,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $output = Join-Path $root "publish/$Runtime"
+$staging = Join-Path $root "publish/.staging-$Runtime"
 
-# Clean the output folder so leftovers (settings.json, pdb) never ship with the portable build.
-if (Test-Path $output) {
-    Remove-Item $output -Recurse -Force
+if (Test-Path $staging) {
+    Remove-Item $staging -Recurse -Force
 }
 
 dotnet publish (Join-Path $root 'src/EquipmentMan.App/EquipmentMan.App.csproj') `
@@ -21,12 +21,18 @@ dotnet publish (Join-Path $root 'src/EquipmentMan.App/EquipmentMan.App.csproj') 
     -p:EnableCompressionInSingleFile=true `
     -p:DebugType=None `
     -p:DebugSymbols=false `
-    -o $output
+    -o $staging
 
-$exe = Join-Path $output 'EquipmentMan.exe'
+$exe = Join-Path $staging 'EquipmentMan.exe'
 if (-not (Test-Path $exe)) {
     throw "Publish failed: $exe not found"
 }
 
-$size = [math]::Round((Get-Item $exe).Length / 1MB, 1)
-Write-Host "Published: $exe ($size MB)" -ForegroundColor Green
+# Only replace the exe: settings.json and logs in the output folder belong to the user.
+New-Item -ItemType Directory -Force -Path $output | Out-Null
+Copy-Item $exe $output -Force
+Get-ChildItem $output -Filter '*.pdb' -ErrorAction SilentlyContinue | Remove-Item -Force
+Remove-Item $staging -Recurse -Force
+
+$size = [math]::Round((Get-Item (Join-Path $output 'EquipmentMan.exe')).Length / 1MB, 1)
+Write-Host "Published: $(Join-Path $output 'EquipmentMan.exe') ($size MB)" -ForegroundColor Green
