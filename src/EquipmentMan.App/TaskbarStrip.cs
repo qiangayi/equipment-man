@@ -25,6 +25,10 @@ internal sealed class TaskbarStrip : Form
     private const uint SwpNoActivate = 0x0010;
 
     private const int SlotWidth = 116;
+
+    /// <summary>已连接但没电量读数的设备要多显示"已连接"三个字，槽位加宽一点，避免设备名被挤掉。</summary>
+    private static int SlotWidthFor(DeviceSnapshot device) =>
+        SlotWidth + (device.IsConnected && device.BatteryPercent is null ? 20 : 0);
     private const int SlotGap = 6;
     private const int SlotPadding = 6;
     private const int MaxAnchorOffset = 800;
@@ -225,7 +229,18 @@ internal sealed class TaskbarStrip : Form
         var scale = dpi <= 0 ? 1.0 : dpi / 96.0;
 
         var count = Math.Max(1, _devices.Count);
-        var width = (int)Math.Round((SlotPadding * 2 + count * SlotWidth + (count - 1) * SlotGap) * scale);
+        var content = 0;
+        foreach (var item in _devices)
+        {
+            content += SlotWidthFor(item);
+        }
+
+        if (_devices.Count == 0)
+        {
+            content = SlotWidth;
+        }
+
+        var width = (int)Math.Round((SlotPadding * 2 + content + (count - 1) * SlotGap) * scale);
         var height = Math.Max(24, bar.Bottom - bar.Top - (int)Math.Round(10 * scale));
 
         var x = bar.Left + (int)Math.Round(_anchorOffset * scale);
@@ -241,7 +256,6 @@ internal sealed class TaskbarStrip : Form
         g.Clear(BackColor);
 
         var scale = DeviceDpi / 96f;
-        var slotWidth = (int)(SlotWidth * scale);
         var slotHeight = ClientSize.Height - (int)(8 * scale);
         var gap = (int)(SlotGap * scale);
         var left = (int)(SlotPadding * scale);
@@ -256,11 +270,13 @@ internal sealed class TaskbarStrip : Form
             return;
         }
 
-        for (var i = 0; i < _devices.Count; i++)
+        var x = left;
+        foreach (var device in _devices)
         {
-            var device = _devices[i];
-            var rect = new Rectangle(left + i * (slotWidth + gap), (int)(4 * scale), slotWidth, slotHeight);
+            var slotWidth = (int)(SlotWidthFor(device) * scale);
+            var rect = new Rectangle(x, (int)(4 * scale), slotWidth, slotHeight);
             DrawSlot(g, rect, device, scale);
+            x += slotWidth + gap;
         }
     }
 
@@ -271,9 +287,11 @@ internal sealed class TaskbarStrip : Form
         g.FillPath(fill, path);
 
         var dotSize = device.Busy ? (int)(8 * scale) : (int)(7 * scale);
+        // 已连接但系统没给电量时，别按"电量未知=灰"画成未连接的样子。
         var color = device.Busy
             ? Color.FromArgb(90 + (int)(150 * _pulsePhase), 96, 205, 255)
-            : device.IsConnected ? Theme.BatteryColor(device.BatteryPercent) : Theme.TextMuted;
+            : !device.IsConnected ? Theme.TextMuted
+            : device.BatteryPercent is { } level ? Theme.BatteryColor(level) : Theme.Good;
         var dotLeft = rect.Left + (int)(9 * scale);
         using var dot = new SolidBrush(color);
         g.FillEllipse(dot, dotLeft, rect.Top + (rect.Height - dotSize) / 2, dotSize, dotSize);
@@ -281,12 +299,17 @@ internal sealed class TaskbarStrip : Form
         using var font = UiFont(10.5f * scale);
 
         // 右侧电量
-        var percent = device.Busy ? "…" : device.BatteryText;
+        var percent = device.Busy
+            ? "…"
+            : device.IsConnected
+                ? device.BatteryPercent is null ? "已连接" : device.BatteryText
+                : device.BatteryText;
         var percentSize = TextRenderer.MeasureText(g, percent, font, Size.Empty, TextFormatFlags.NoPadding);
         var percentRect = new Rectangle(
             rect.Right - (int)(9 * scale) - percentSize.Width, rect.Top, percentSize.Width, rect.Height);
         TextRenderer.DrawText(g, percent, font, percentRect,
-            device.Busy ? Theme.Accent : device.IsConnected ? Theme.Text : Theme.TextMuted,
+            device.Busy ? Theme.Accent
+                : device.IsConnected ? (device.BatteryPercent is null ? Theme.Good : Theme.Text) : Theme.TextMuted,
             TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
 
         // 中间是设备名，放不下就省略号

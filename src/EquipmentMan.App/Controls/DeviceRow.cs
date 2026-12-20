@@ -153,7 +153,9 @@ internal sealed class DeviceRow : Control
             return;
         }
 
-        var text = Device.IsConnected ? $"已连接 · {Device.BatteryText}" : "未连接";
+        var text = Device.IsConnected
+            ? (Device.BatteryPercent is null ? "已连接" : $"已连接 · {Device.BatteryText}")
+            : "未连接";
         TextRenderer.DrawText(g, text, font, new Point(x, origin.Y), color, TextFormatFlags.NoPrefix);
     }
 
